@@ -1,0 +1,10 @@
+# Cấu hình cho Render.com (gói miễn phí, máy chủ Singapore)
+services:
+  - type: web
+    name: bong-chuyen-bien
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz

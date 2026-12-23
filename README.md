@@ -1,0 +1,35 @@
+# Bóng chuyền biển 3D
+
+Game bóng chuyền 3D chơi qua trình duyệt, trên máy tính lẫn điện thoại. Tối đa 4 người một phòng (1v1, 2v1, 2v2), ai vào thêm là khán giả.
+
+## Đưa lên mạng (Render, miễn phí)
+1. Tạo repository trống trên [GitHub](https://github.com/new), rồi đẩy thư mục này lên.
+2. Đăng ký [Render](https://render.com), chọn **New > Web Service**, nối với repository vừa tạo.
+3. Điền: Region **Singapore**, Build Command `npm ci --omit=dev`, Start Command `npm start`, gói **Free**. (Chọn **New > Blueprint** thì Render tự đọc từ `render.yaml`.)
+4. Đợi chạy xong, Render cho một link `https://....onrender.com`. Gửi link đó cho mọi người.
+
+Gói miễn phí ngủ sau 15 phút không ai chơi, người vào đầu tiên phải chờ khoảng 1 phút. Server ngủ hoặc cập nhật thì các phòng đang mở bị xóa. Mỗi người chơi hoặc xem tốn khoảng 8 KB/giây băng thông.
+
+## Chạy trên máy
+Cần Node.js 20 trở lên: `npm install`, rồi `npm run local` và mở `http://localhost:3000`. Lệnh `npm start` cho cả mạng nội bộ vào được.
+
+## Phím
+| Máy tính | Điện thoại | Tác dụng |
+|---|---|---|
+| ← ↑ ↓ → (WASD) | Cần ảo bên trái | Chạy |
+| Cách | Nhảy | Nhảy |
+| C (J, chuột trái) | Đánh | Giữ để gồng, thả để đánh |
+| V (K, chuột phải) | Lao | Lao cứu bóng |
+
+- Chạy tới vòng tròn trên cát. Bóng viền vàng là đánh được.
+- Dưới đất: không giữ hướng là chuyền lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
+- Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
+- Nhảy sát lưới lúc đối phương đập là chắn bóng.
+- WASD bị bộ gõ tiếng Việt (Unikey) làm loạn thì tắt bộ gõ hoặc dùng phím mũi tên.
+
+## Code
+- `shared/sim.js`: luật và vật lý, dùng chung cho server và client. Tốc độ, độ khó chỉnh ở đầu file.
+- `server.js`: phòng, đội, khán giả, rớt mạng (giữ chỗ 20 giây).
+- `public/js/`: `world.js` cảnh, `models.js` nhân vật, `render.js` camera và hiệu ứng, `touch.js` cảm ứng, `main.js` mạng và giao diện.
+- `npm test`: chạy test. `node tools/bot.js MÃPHÒNG 3`: thêm bot để thử một mình.
+- `ban-2d/`: bản 2D cũ, chạy riêng được (`npm install` trong đó).

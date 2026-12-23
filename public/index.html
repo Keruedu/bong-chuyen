@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bóng chuyền biển 3D</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ffc83d' stroke='%2323304a' stroke-width='3'/><path d='M4 12q12 0 24 8M16 2q-4 14 2 28' fill='none' stroke='%2323304a' stroke-width='3'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Sân bóng chuyền"></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+<p id="nogl" class="card" hidden>Trình duyệt này không chạy được đồ họa 3D (WebGL). Thử Chrome hoặc Edge bản mới, và bật tăng tốc phần cứng.</p>
+<div id="touch" hidden>
+  <div id="pad"></div><div id="stick"><div id="knob"></div></div>
+  <button data-key="DIVE" class="tb dive">Lao</button><button data-key="JUMP" class="tb jump">Nhảy</button><button data-key="HIT" class="tb hit">Đánh</button>
+  <p id="rotate">Xoay ngang điện thoại để chơi dễ hơn</p>
+</div>
+
+<main id="home" class="screen" hidden>
+  <h1>Bóng chuyền biển 3D</h1>
+  <form id="homeForm" class="card home">
+    <div class="who">
+      <canvas id="preview" width="360" height="400" aria-hidden="true"></canvas>
+      <button type="button" id="dice" class="small">Đổi ngẫu nhiên</button>
+    </div>
+    <div class="fields">
+      <label class="field">Tên của bạn<input id="name" maxlength="14" autocomplete="off" spellcheck="false" required></label>
+      <div id="looks"></div>
+      <div id="invited" hidden><button class="go">Vào phòng <b id="invCode"></b></button><button type="button" id="notInvited" class="link">Tạo phòng khác</button></div>
+      <div id="start">
+        <button class="go" id="create">Tạo phòng</button>
+        <div class="join"><input id="code" maxlength="4" placeholder="Mã phòng" aria-label="Mã phòng" autocomplete="off" spellcheck="false"><button type="button" id="join">Vào</button></div>
+      </div>
+    </div>
+  </form>
+</main>
+
+<main id="room" class="screen" hidden>
+  <header class="card share">
+    <div>Phòng <b id="roomCode"></b></div>
+    <input id="link" readonly aria-label="Link mời">
+    <button id="copy">Chép link mời</button>
+  </header>
+  <p id="lastResult" class="last" hidden></p>
+  <div class="teams">
+    <section class="card team t0"><h2>Đội Cam</h2><div class="seats" data-team="0"></div></section>
+    <section class="card team t1"><h2>Đội Xanh</h2><div class="seats" data-team="1"></div></section>
+  </div>
+  <section class="card bottom">
+    <div class="spec"><h2>Khán giả <span id="specCount"></span></h2><div id="specs"></div></div>
+    <div class="target"><h2>Chơi tới</h2><div id="targets" role="group" aria-label="Số điểm thắng"></div></div>
+    <div class="act"><button id="ready" class="go"></button><p id="status"></p></div>
+  </section>
+  <section class="card keys">
+    <span class="desk"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> chạy</span><span class="desk"><kbd>Cách</kbd> nhảy</span><span class="desk"><kbd>C</kbd> đánh, giữ lâu thì mạnh hơn</span><span class="desk"><kbd>V</kbd> lao cứu bóng</span>
+    <span class="tip">Chạy tới vòng tròn trên cát, bóng viền vàng là đánh được. Dưới đất là chuyền, đang nhảy là đập. Giữ hướng trái/phải để chọn góc, giữ lùi lúc nhảy để bỏ nhỏ. Chạm lần thứ ba thì bóng tự qua lưới.</span>
+  </section>
+  <button id="leave" class="link">Rời phòng</button>
+</main>
+
+<section id="result" class="card" hidden><h2 id="resTitle"></h2><p id="resScore"></p><table><thead><tr><th>Người chơi</th><th>Ghi điểm</th><th>Đập mạnh</th><th>Cứu bóng</th></tr></thead><tbody id="resBody"></tbody></table><p id="resNext"></p></section>
+
+<span id="info"></span><div id="corner"><button id="menu" class="small">Menu</button><button id="stop" class="small" hidden>Dừng trận</button><button id="quit" class="small" hidden>Rời phòng</button><button id="full" class="small">Toàn màn hình</button><button id="mute" class="small"></button></div>
+<div id="emojis" hidden></div>
+<div id="toast" role="status"></div>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
