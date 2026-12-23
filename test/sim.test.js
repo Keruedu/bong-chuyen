@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, step, removePlayer, landing, IN, LEN, WID, NET_H, NET_W, BALL_R } from '../shared/sim.js';
 import { packState, unpackState } from '../shared/pack.js';
-import { think } from '../tools/think.js';
+import { think } from '../shared/think.js';
 
 const roster = (a, b) => [...Array(a)].map((_, i) => ({ id: 'a' + i, team: 0 })).concat([...Array(b)].map((_, i) => ({ id: 'b' + i, team: 1 })));
 const rally = (n = 1, m = 1) => { const s = createMatch(roster(n, m)); s.phase = 'rally'; return s; };

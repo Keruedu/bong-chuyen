@@ -1,6 +1,12 @@
 # Bóng chuyền biển 3D
 
-Game bóng chuyền 3D chơi qua trình duyệt, trên máy tính lẫn điện thoại. Tối đa 4 người một phòng (1v1, 2v1, 2v2), ai vào thêm là khán giả.
+Game bóng chuyền 3D chơi qua trình duyệt, trên máy tính lẫn điện thoại. Tối đa 4 người một phòng, ai vào thêm là khán giả.
+
+## Số người chơi
+- **1 người:** bấm **Chơi một mình**, đấu với máy.
+- **2 người:** trong phòng chọn **1 đấu 1**; hoặc ngồi cùng đội, chủ phòng bấm **Thêm máy** để hai người đấu hai máy.
+- **3 đến 4 người:** **2 đấu 2**, thiếu người thì thêm máy.
+- Máy có 3 mức Dễ, Vừa, Khó. Bạn vào sau mà hết ghế thì được thay chỗ máy.
 
 ## Đưa lên mạng (Render, miễn phí)
 1. Tạo repository trống trên [GitHub](https://github.com/new), rồi đẩy thư mục này lên.
@@ -29,7 +35,8 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 
 ## Code
 - `shared/sim.js`: luật và vật lý, dùng chung cho server và client. Tốc độ, độ khó chỉnh ở đầu file.
+- `shared/think.js`: bộ não của máy, chỉnh độ khó ở đầu file.
 - `start.js`: khởi động. `server.js`: phòng, đội, khán giả, rớt mạng (giữ chỗ 20 giây).
 - `public/js/`: `world.js` cảnh, `models.js` nhân vật, `render.js` camera và hiệu ứng, `touch.js` cảm ứng, `main.js` mạng và giao diện.
-- `npm test`: chạy test. `node tools/bot.js MÃPHÒNG 3`: thêm bot để thử một mình.
+- `npm test`: chạy test. `node tools/bot.js MÃPHÒNG 3`: cho bot vào phòng qua mạng để thử server.
 - `ban-2d/`: bản 2D cũ, chạy riêng được (`npm install` trong đó).

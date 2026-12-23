@@ -29,7 +29,7 @@
       <div id="looks"></div>
       <div id="invited" hidden><button class="go">Vào phòng <b id="invCode"></b></button><button type="button" id="notInvited" class="link">Tạo phòng khác</button></div>
       <div id="start">
-        <button class="go" id="create">Tạo phòng</button>
+        <button class="go" id="create">Tạo phòng</button><button type="button" class="go alt" id="solo">Chơi một mình</button>
         <div class="join"><input id="code" maxlength="4" placeholder="Mã phòng" aria-label="Mã phòng" autocomplete="off" spellcheck="false"><button type="button" id="join">Vào</button></div>
       </div>
     </div>
@@ -49,7 +49,11 @@
   </div>
   <section class="card bottom">
     <div class="spec"><h2>Khán giả <span id="specCount"></span></h2><div id="specs"></div></div>
-    <div class="target"><h2>Chơi tới</h2><div id="targets" role="group" aria-label="Số điểm thắng"></div></div>
+    <div class="rules">
+      <div><h2>Kiểu trận</h2><div id="sizes" class="picks" role="group" aria-label="Kiểu trận"></div></div>
+      <div><h2>Chơi tới</h2><div id="targets" class="picks" role="group" aria-label="Số điểm thắng"></div></div>
+      <div id="levelBox"><h2>Sức của máy</h2><div id="levels" class="picks" role="group" aria-label="Sức của máy"></div></div>
+    </div>
     <div class="act"><button id="ready" class="go"></button><p id="status"></p></div>
   </section>
   <section class="card keys">

@@ -1,7 +1,24 @@
-// Bộ não đơn giản cho người chơi giả (dùng khi test)
-import { IN, LEN, fwd, landing, inReach } from '../shared/sim.js';
+// Bộ não của người máy: nhìn trạng thái trận, trả về các phím cần bấm. Server và bot test dùng chung.
+import { IN, fwd, landing, inReach } from './sim.js';
 
-export function think(s, id, mem = {}) {
+// err: đoán điểm rơi lệch (m), react: số nhịp phản xạ [ít nhất, thêm ngẫu nhiên], leap: tỉ lệ dám nhảy đập,
+// smart: tỉ lệ đập vào chỗ trống, và biết tính lúc nào phải lao mới kịp
+export const LEVELS = [
+  { err: 2.7, react: [20, 24], leap: 0.35, dive: false },
+  { err: 1.7, react: [10, 16], leap: 1, dive: true },
+  { err: 0.7, react: [4, 8], leap: 1, dive: true, smart: 0.6 },
+];
+
+// Hướng đập xa đối thủ nhất
+function openShot(s, p) {
+  const f = fwd(p.team), foes = s.players.filter((q) => q.team !== p.team);
+  const room = ([bits, x, z]) => Math.min(...foes.map((q) => Math.hypot(q.x - f * x, q.z - f * z)));
+  const shots = [[0, 5, 0], [IN.L, 5, -3.3], [IN.R, 5, 3.3], [IN.F, 7.2, 0], [IN.F | IN.L, 7.2, -3.3], [IN.F | IN.R, 7.2, 3.3]];
+  return shots.reduce((a, b) => (room(b) > room(a) ? b : a))[0];
+}
+
+export function think(s, id, mem = {}, level = 1) {
+  const lv = LEVELS[level];
   const p = s.players.find((q) => q.id === id), b = s.ball;
   if (!p) return 0;
   const f = fwd(p.team);
@@ -9,7 +26,7 @@ export function think(s, id, mem = {}) {
   mem.t = 0; mem.hold = undefined;
   if (s.phase !== 'rally') return 0;
   // Như người thật: mỗi cú đánh cần chút thời gian phản xạ và đoán điểm rơi hơi lệch
-  if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * 1.7); mem.react = 10 + Math.random() * 16; }
+  if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.react = lv.react[0] + Math.random() * lv.react[1]; mem.leap = Math.random() < lv.leap; }
   if (b.lastTeam !== p.team && s.tick - b.lastTick < mem.react) return p.prev & ~(IN.HIT | IN.DIVE | IN.JUMP);
   const l = landing(b), blur = Math.min(1, l.t / 50); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
   const mine = l.x * f < 0, mates = s.players.filter((q) => q.team === p.team);
@@ -22,7 +39,8 @@ export function think(s, id, mem = {}) {
   const home = go(-f * (mates.length === 1 ? 4.6 : mates[0].id === id ? 3.4 : 5.4), mates.length === 1 ? 0 : (mates[0].id === id ? -1.6 : 1.6), 0.4);
   if (!mine || (!l.in && b.lastTeam !== p.team)) return home; // bóng ra ngoài thì để yên
   if (chaser.id !== id) return home;
-  const air = p.y > 0.15, attack = b.lastTeam === p.team && b.touches >= 1 && Math.abs(p.x) < 4;
+  const air = p.y > 0.15, attack = b.lastTeam === p.team && b.touches >= 1 && Math.abs(p.x) < 4 && (mem.leap || p.y > 0.15);
+  if (attack && mem.aim === undefined && Math.random() < (lv.smart ?? 0)) mem.aim = openShot(s, p);
   mem.aim ??= [0, IN.L, IN.R][Math.floor(Math.random() * 3)] | (Math.random() < 0.4 ? IN.F : 0);
   if (attack) {
     const T = l.t / 60;
@@ -35,7 +53,8 @@ export function think(s, id, mem = {}) {
   mem.aim = undefined;
   let bits = go(l.x - f * 0.1, l.z, 0.2);
   const d = Math.hypot(l.x - p.x, l.z - p.z);
-  if (l.t < 24 && d > 1.6 && d < 4.5 && !p.recover) return bits | IN.DIVE;
+  const late = lv.smart ? l.t < 26 && d > 1.1 && d - 1 > 6.2 * l.t / 60 : l.t < 24 && d > 1.6; // chạy không kịp nữa
+  if (lv.dive && late && d < 4.5 && !p.recover) return bits | IN.DIVE;
   if (inReach(p, b) && b.vy < 0) return 0;
   if (d < 1.5 && l.t < 45) bits |= IN.HIT;
   return bits;

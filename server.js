@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { createMatch, step, removePlayer, DT, IN_MASK } from './shared/sim.js';
-import { cleanLook, EMOJIS } from './shared/look.js';
+import { cleanLook, randomLook, EMOJIS } from './shared/look.js';
+import { think, LEVELS } from './shared/think.js';
 import { packState, packEvents } from './shared/pack.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LIMITS = { rooms: 50, members: 30, sockets: 300, name: 14 };
+const BOT_NAMES = ['Máy Tèo', 'Máy Tí', 'Máy Mít', 'Máy Bưởi'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const FILES = new Map([
   ['/', 'public/index.html'], ['/style.css', 'public/style.css'],
@@ -66,19 +68,43 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
   class Room {
     constructor(code) {
       this.code = code; this.members = new Map(); this.hostId = null; this.target = 11;
+      this.size = 2; this.level = 1; // số người mỗi đội, sức của máy
       this.match = null; this.hold = null; this.overAt = 0; this.evs = []; this.emptySince = 0; this.last = null; this.nextId = 1;
     }
     all(msg) { const str = JSON.stringify(msg); for (const m of this.members.values()) send(m, str); }
     seated(t) { return [...this.members.values()].filter((m) => m.team === t); }
+    humans() { return [...this.members.values()].filter((m) => !m.bot); }
+    addBot(team) {
+      if (this.seated(team).length >= this.size) return;
+      const used = [...this.members.values()].map((m) => m.name), id = 'p' + this.nextId++;
+      this.members.set(id, { id, bot: true, name: BOT_NAMES.find((n) => !used.includes(n)), look: randomLook(), team, ready: true, online: true, ws: null, queue: [], bits: 0, ack: 0, mem: {} });
+    }
+    // Còn chỗ thì vào, hết chỗ thì người thật thay chỗ máy
+    makeRoom(team) {
+      if (this.seated(team).length < this.size) return true;
+      const bot = this.seated(team).find((m) => m.bot);
+      return !!bot && this.members.delete(bot.id);
+    }
+    resize(n) {
+      this.size = n;
+      for (const t of [0, 1]) {
+        const extra = this.seated(t).sort((a, b) => !!a.bot - !!b.bot).slice(n); // máy ra trước, rồi tới người vào sau
+        for (const m of extra) if (m.bot) this.members.delete(m.id); else { m.team = -1; m.ready = false; }
+      }
+    }
     sync() {
       this.all({
-        t: 'room', code: this.code, host: this.hostId, target: this.target, playing: !!this.match, last: this.last,
-        members: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, look: m.look, team: m.team, ready: m.ready, online: m.online })),
+        t: 'room', code: this.code, host: this.hostId, target: this.target, size: this.size, level: this.level, playing: !!this.match, last: this.last,
+        members: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, look: m.look, team: m.team, ready: m.ready, online: m.online, bot: m.bot })),
       });
     }
     add(ws, name, look) {
       const m = { id: 'p' + this.nextId++, token: randomBytes(12).toString('hex'), name, look, team: -1, ready: false, online: true, ws, queue: [], bits: 0, ack: 0, emoAt: 0 };
-      if (!this.match) m.team = [0, 1].sort((a, b) => this.seated(a).length - this.seated(b).length).find((t) => this.seated(t).length < 2) ?? -1;
+      if (!this.match) {
+        const people = (t) => this.seated(t).filter((x) => !x.bot).length;
+        const free = [0, 1].sort((a, b) => this.seated(a).length - this.seated(b).length).find((t) => this.seated(t).length < this.size);
+        m.team = free ?? [0, 1].sort((a, b) => people(a) - people(b)).find((t) => this.makeRoom(t)) ?? -1;
+      }
       this.members.set(m.id, m);
       this.hostId ??= m.id;
       return m;
@@ -90,10 +116,10 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
     }
     drop(m) { // rời hẳn
       this.members.delete(m.id);
-      if (this.hostId === m.id) this.hostId = ([...this.members.values()].find((x) => x.online) ?? [...this.members.values()][0])?.id ?? null;
+      if (this.hostId === m.id) this.hostId = (this.humans().find((x) => x.online) ?? this.humans()[0])?.id ?? null;
       if (this.match && m.team >= 0) {
         removePlayer(this.match, m.id);
-        if (this.match.phase !== 'over' && this.match.players.every((p) => p.team !== m.team)) {
+        if (this.match.phase !== 'over' && (this.match.players.every((p) => p.team !== m.team) || this.match.players.every((p) => this.members.get(p.id)?.bot))) {
           this.endMatch(); this.all({ t: 'toast', msg: `${m.name} đã rời, trận đấu dừng lại` });
         }
       }
@@ -102,14 +128,14 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
     }
     offline(m) {
       m.online = false; m.offAt = Date.now(); m.ws = null; m.queue = []; m.bits = 0; m.ready = false;
-      if (this.hostId === m.id) this.hostId = [...this.members.values()].find((x) => x.online)?.id ?? m.id;
+      if (this.hostId === m.id) this.hostId = this.humans().find((x) => x.online)?.id ?? m.id;
       this.sync();
     }
     maybeStart() {
       const ps = [...this.members.values()].filter((m) => m.team >= 0);
-      if (this.match || !this.seated(0).length || !this.seated(1).length || !ps.every((m) => m.ready && m.online)) return;
+      if (this.match || !this.seated(0).length || !this.seated(1).length || !ps.every((m) => m.ready && m.online) || ps.every((m) => m.bot)) return;
       ps.sort((a, b) => a.team - b.team);
-      for (const m of ps) { m.queue = []; m.bits = 0; }
+      for (const m of ps) { m.queue = []; m.bits = 0; m.mem = {}; }
       this.match = createMatch(ps, this.target, randomInt(2));
       this.evs = []; this.last = null; this.overAt = 0;
       this.hold = { r: 'start', until: Date.now() + countdown };
@@ -117,7 +143,7 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
     }
     endMatch() {
       this.match = null; this.hold = null; this.overAt = 0;
-      for (const m of this.members.values()) m.ready = false;
+      for (const m of this.members.values()) m.ready = !!m.bot;
     }
     snapshot(evs) {
       const a = {};
@@ -138,6 +164,7 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
       for (const p of this.match.players) {
         const m = this.members.get(p.id);
         if (!m) continue;
+        if (m.bot) { if (!this.hold) inputs[p.id] = think(this.match, p.id, m.mem, this.level); continue; }
         if (this.hold) { if (m.queue.length) m.ack = m.queue.at(-1).s; m.queue = []; m.bits = 0; continue; }
         while (m.queue.length > 6) m.ack = m.queue.shift().s; // máy client chạy nhanh hơn thì bỏ bớt
         const q = m.queue.shift();
@@ -204,9 +231,10 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
             if (old) old.close(4001);
             return room.welcome(me);
           }
-          if (room.members.size >= LIMITS.members) { room = null; return err('Phòng đã đủ người'); }
+          if (room.humans().length >= LIMITS.members) { room = null; return err('Phòng đã đủ người'); }
         } else return;
         me = room.add(ws, cleanName(d.name), cleanLook(d.look));
+        if (d.t === 'create' && d.solo === true) { room.size = 1; room.addBot(1); }
         return room.welcome(me);
       }
       if (me.ws !== ws) return;
@@ -218,7 +246,7 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
           break;
         case 'seat':
           if (room.match || ![-1, 0, 1].includes(d.team) || d.team === me.team) break;
-          if (d.team >= 0 && room.seated(d.team).length >= 2) break;
+          if (d.team >= 0 && !room.makeRoom(d.team)) break;
           me.team = d.team; me.ready = false; room.sync(); room.maybeStart();
           break;
         case 'ready':
@@ -227,6 +255,18 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
           break;
         case 'target':
           if (!room.match && me.id === room.hostId && targets.includes(d.v)) { room.target = d.v; room.sync(); }
+          break;
+        case 'size':
+          if (!room.match && me.id === room.hostId && [1, 2].includes(d.v)) { room.resize(d.v); room.sync(); room.maybeStart(); }
+          break;
+        case 'level':
+          if (!room.match && me.id === room.hostId && Number.isInteger(d.v) && LEVELS[d.v]) { room.level = d.v; room.sync(); }
+          break;
+        case 'addbot':
+          if (!room.match && me.id === room.hostId && [0, 1].includes(d.team)) { room.addBot(d.team); room.sync(); room.maybeStart(); }
+          break;
+        case 'delbot':
+          if (!room.match && me.id === room.hostId && room.members.get(d.id)?.bot) { room.members.delete(d.id); room.sync(); }
           break;
         case 'stop':
           if (room.match && me.id === room.hostId) { room.endMatch(); room.sync(); room.all({ t: 'toast', msg: 'Chủ phòng đã dừng trận' }); }
@@ -259,7 +299,7 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } }
     for (const [code, r] of rooms) {
-      if ([...r.members.values()].some((m) => m.online)) r.emptySince = 0;
+      if (r.humans().some((m) => m.online)) r.emptySince = 0;
       else if (!r.emptySince) r.emptySince = Date.now();
       else if (Date.now() - r.emptySince > 60000) rooms.delete(code);
     }

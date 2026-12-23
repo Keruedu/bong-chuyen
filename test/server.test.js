@@ -59,3 +59,38 @@ test('dữ liệu bậy không làm sập server', async () => {
   for (const u of ['/', '/style.css', '/js/main.js', '/js/render.js', '/js/audio.js', '/js/models.js', '/js/world.js', '/js/touch.js', '/shared/pack.js', '/lib/three.module.js', '/lib/three.core.js', '/healthz', '/shared/sim.js', '/shared/look.js']) assert.equal((await fetch(`http://127.0.0.1:${s.port}${u}`)).status, 200);
   await s.close();
 });
+
+test('chơi một mình: có sẵn máy, bấm sẵn sàng là đánh; bạn vào sau thì thay chỗ máy', async () => {
+  const s = await boot(); const ws = botClient({ port: s.port, name: 'A', create: true, solo: true, auto: false }); await ws.waitFor((c) => c.room);
+  assert.equal(ws.room.size, 1); assert.deepEqual(ws.room.members.map((m) => [m.team, !!m.bot]), [[0, false], [1, true]]);
+  ws.send({ t: 'level', v: 2 }); ws.send({ t: 'level', v: 9 }); await ws.waitFor((c) => c.room.level === 2);
+  ready([ws]); await ws.waitFor((c) => c.last && !c.last.h && c.last.s.phase === 'rally' && c.last.s.tick > 200, 12000);
+  ws.send({ t: 'stop' }); await ws.waitFor((c) => !c.room.playing); assert.ok(ws.room.members[1].ready && !ws.room.members[0].ready);
+  const b = botClient({ port: s.port, name: 'B', code: ws.code, auto: false }); await b.waitFor((c) => c.room);
+  assert.deepEqual(b.room.members.map((m) => [m.name, m.team]), [['A', 0], ['B', 1]]);
+  const c = botClient({ port: s.port, name: 'C', code: ws.code, auto: false }); await c.waitFor((x) => x.room); assert.equal(c.room.members[2].team, -1, '1 đấu 1 thì người thứ 3 là khán giả');
+  await s.close();
+});
+
+test('2 người cùng đội đấu 2 máy; chỉ chủ phòng chỉnh được; đổi 1 đấu 1 thì bỏ bớt máy trước', async () => {
+  const s = await boot(); const a = botClient({ port: s.port, name: 'A', create: true, auto: false }); await a.waitFor((c) => c.room);
+  const b = botClient({ port: s.port, name: 'B', code: a.code, auto: false }); await b.waitFor((c) => c.room);
+  b.send({ t: 'addbot', team: 1 }); b.send({ t: 'size', v: 1 }); b.send({ t: 'seat', team: 0 }); await a.waitFor((c) => c.room.members[1]?.team === 0);
+  assert.equal(a.room.members.length, 2); assert.equal(a.room.size, 2);
+  for (let i = 0; i < 4; i++) a.send({ t: 'addbot', team: 1 }); a.send({ t: 'addbot', team: 0 }); await a.waitFor((c) => c.room.members.length === 4); await sleep(50);
+  assert.deepEqual(a.room.members.map((m) => m.team), [0, 0, 1, 1]); assert.equal(new Set(a.room.members.map((m) => m.name)).size, 4);
+  ready([a, b]); await a.waitFor((c) => c.last?.s.players.length === 4 && !c.last.h);
+  b.send({ t: 'leave' }); await a.waitFor((c) => c.last.s.players.length === 3 && !c.last.h); a.send({ t: 'stop' }); await a.waitFor((c) => !c.room.playing);
+  a.send({ t: 'addbot', team: 0 }); await a.waitFor((c) => c.room.members.length === 4); a.send({ t: 'size', v: 1 }); await a.waitFor((c) => c.room.size === 1);
+  assert.deepEqual(a.room.members.map((m) => [m.team, !!m.bot]).sort(), [[0, false], [1, true]]);
+  await s.close();
+});
+
+test('người thật rời hết thì máy không tự chơi tiếp', async () => {
+  const s = await boot(); const a = botClient({ port: s.port, name: 'A', create: true, auto: false }); await a.waitFor((c) => c.room);
+  const r = s.rooms.get(a.code); a.send({ t: 'addbot', team: 0 }); a.send({ t: 'addbot', team: 1 }); a.send({ t: 'addbot', team: 1 }); ready([a]);
+  await a.waitFor((c) => c.last); a.send({ t: 'leave' }); await sleep(80);
+  assert.equal(r.match, null); assert.equal(r.hostId, null); assert.equal(r.humans().length, 0);
+  const b = botClient({ port: s.port, name: 'B', code: a.code, auto: false }); await b.waitFor((c) => c.room); assert.equal(b.room.host, b.id, 'người mới vào thành chủ phòng');
+  await s.close();
+});

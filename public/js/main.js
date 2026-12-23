@@ -192,10 +192,14 @@ function show() {
   $('lastResult').hidden = !room.last;
   if (room.last) $('lastResult').textContent = `Trận vừa rồi: ${TEAM[room.last.winner].name} thắng ${Math.max(...room.last.score)} - ${Math.min(...room.last.score)}`;
   for (const box of document.querySelectorAll('.seats')) {
-    const t = +box.dataset.team, ms = room.members.filter((m) => m.team === t);
-    box.replaceChildren(...[0, 1].map((i) => {
+    const t = +box.dataset.team, ms = room.members.filter((m) => m.team === t), full = ms.length >= room.size;
+    const small = (textContent, msg) => el('button', { className: 'small', textContent, onclick: () => send(msg) });
+    box.classList.toggle('one', room.size === 1);
+    box.replaceChildren(...Array.from({ length: room.size }, (_, i) => {
       const m = ms[i];
-      if (!m) return el('button', { className: 'seat', textContent: 'Vào ghế này', onclick: () => send({ t: 'seat', team: t }) });
+      if (!m) return el('div', { className: 'seat free' }, ...(mine?.team === t ? [] : [small('Vào ghế này', { t: 'seat', team: t })]), ...(host ? [small('Thêm máy', { t: 'addbot', team: t })] : mine?.team === t ? ['Ghế trống'] : []));
+      if (m.bot) return el('div', { className: 'seat ok' }, charCanvas(m.look, t, { turn: t ? -0.35 : 0.35 }), el('div', { className: 'nm', textContent: m.name }),
+        ...(host ? [small('Bỏ máy', { t: 'delbot', id: m.id })] : full && mine?.team !== t ? [small('Vào thay', { t: 'seat', team: t })] : [el('div', { className: 'st', textContent: 'Sẵn sàng' })]));
       return el('div', { className: 'seat' + (m.ready ? ' ok' : '') }, charCanvas(m.look, t, { turn: t ? -0.35 : 0.35, cheer: m.ready }),
         el('div', { className: 'nm', textContent: m.name + (m.id === me ? ' (bạn)' : '') }), el('div', { className: 'st', textContent: !m.online ? 'Mất kết nối' : m.ready ? 'Sẵn sàng' : 'Chưa sẵn sàng' }));
     }));
@@ -204,11 +208,15 @@ function show() {
   $('specCount').textContent = sp.length ? `(${sp.length})` : '';
   $('specs').replaceChildren(...sp.map((m) => el('span', { textContent: m.name + (m.id === me ? ' (bạn)' : '') })));
   if (mine?.team >= 0) $('specs').append(el('button', { className: 'small', textContent: 'Xuống xem', onclick: () => send({ t: 'seat', team: -1 }) }));
-  $('targets').replaceChildren(...[7, 11, 15].map((v) => { const b = el('button', { textContent: v, disabled: !host, onclick: () => send({ t: 'target', v }) }); b.setAttribute('aria-pressed', room.target === v); return b; }));
+  const pick = (id, t, now, opts) => $(id).replaceChildren(...opts.map(([v, textContent]) => { const b = el('button', { textContent, disabled: !host, onclick: () => send({ t, v }) }); b.setAttribute('aria-pressed', now === v); return b; }));
+  pick('sizes', 'size', room.size, [[1, '1 đấu 1'], [2, '2 đấu 2']]);
+  pick('targets', 'target', room.target, [[7, 7], [11, 11], [15, 15]]);
+  pick('levels', 'level', room.level, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']]);
+  $('levelBox').hidden = !room.members.some((m) => m.bot);
   const ps = room.members.filter((m) => m.team >= 0), both = [0, 1].every((t) => ps.some((m) => m.team === t)), wait = ps.filter((m) => !m.ready);
   $('ready').hidden = !(mine?.team >= 0);
   $('ready').textContent = mine?.ready ? 'Khoan đã' : 'Sẵn sàng'; $('ready').onclick = () => send({ t: 'ready', v: !mine.ready });
-  $('status').textContent = !both ? 'Mỗi đội cần ít nhất 1 người' : wait.length ? `Đang chờ ${wait.map((m) => m.name).join(', ')}` : '';
+  $('status').textContent = !both ? (host ? 'Đội kia chưa có ai: rủ bạn, hoặc bấm Thêm máy' : 'Mỗi đội cần ít nhất 1 người') : wait.length ? `Đang chờ ${wait.map((m) => m.name).join(', ')}` : '';
 }
 
 function buildLooks() {
@@ -230,6 +238,7 @@ function enter(msg) {
 $('name').value = profile.name;
 $('homeForm').onsubmit = (e) => { e.preventDefault(); const c = location.hash.slice(1); enter(c ? { t: 'join', code: c } : { t: 'create' }); };
 const joinCode = () => { const c = $('code').value.trim(); c.length === 4 ? enter({ t: 'join', code: c }) : toast('Mã phòng có 4 ký tự'); };
+$('solo').onclick = () => enter({ t: 'create', solo: true });
 $('join').onclick = joinCode; $('code').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); joinCode(); } };
 $('notInvited').onclick = () => { history.replaceState(null, '', location.pathname); show(); };
 $('dice').onclick = () => { profile.look = randomLook(); save(); buildLooks(); };
