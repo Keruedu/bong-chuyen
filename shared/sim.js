@@ -18,14 +18,14 @@ const inCourt = (x, z) => Math.abs(x) <= LEN + BALL_R * 0.6 && Math.abs(z) <= WI
 export function newPlayer(id, team) {
   return {
     id, team, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fx: fwd(team), fz: 0, prev: 0,
-    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0, arm: 0,
+    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0, arm: 0, foot: 0,
   };
 }
 
 export function createMatch(roster, target = 11, serveTeam = 0) {
   const s = {
     tick: 0, phase: 'serve', timer: 0, freeze: 0, score: [0, 0], target,
-    serveTeam, serveIdx: [0, 0], servePid: null, winner: -1,
+    serveTeam, serveIdx: [0, 0], servePid: null, winner: -1, rally: 0, streak: 0, streakTeam: -1, // rally: số lần chạm trong pha bóng, streak: số điểm ăn liền
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: 0 },
     players: roster.map((r) => newPlayer(r.id, r.team)),
   };
@@ -43,11 +43,11 @@ export function setupServe(s) {
     ps.forEach((p, i) => {
       let depth = 4.6, side = ps.length === 1 ? 0 : i === 0 ? -1.9 : 1.9;
       if (t === s.serveTeam) { depth = p.id === s.servePid ? LEN + 0.5 : 2.6; side = 0; }
-      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0 });
+      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0, foot: 0 });
     });
   }
   Object.assign(s.ball, { vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: s.serveTeam });
-  s.phase = 'serve';
+  s.phase = 'serve'; s.rally = 0;
   s.timer = SERVE_TICKS;
   holdBall(s);
 }
@@ -133,6 +133,7 @@ function movePlayer(s, p, bits, ev) {
   p.x += p.vx * DT; p.z += p.vz * DT;
   p.x = -f * clamp(-f * p.x, serving ? 6.8 : 0.45, LEN + (serving ? 1.2 : FREE_X));
   p.z = clamp(p.z, -WID - (serving ? 0 : FREE_Z), WID + (serving ? 0 : FREE_Z));
+  if (serving && p.y <= 0) p.foot = -f * p.x < LEN ? 1 : 0; // đang dẫm vạch hay đứng trong sân; đã nhảy thì tính theo chỗ giậm nhảy
 }
 
 function startSwing(s, p, ev) {
@@ -158,6 +159,10 @@ function smashTo(b, foe, depth, z, speed) {
 }
 
 function serve(s, p, ev) {
+  if (p.foot) { // dẫm vạch lúc phát bóng
+    s.phase = 'rally'; p.swing = 0; p.charge = 0; Object.assign(s.ball, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick });
+    return award(s, 1 - p.team, 'foot', ev, p.id);
+  }
   const b = s.ball, c = p.swing > 0 ? p.pow : 0.5, foe = 1 - p.team, h = heading(p, p.prev);
   const tz = Math.sign(h.z) * 2.8;
   if (p.y > 0.4) smashTo(b, foe, 5 + 2 * c, tz, 11.5 + 5 * c);
@@ -168,12 +173,19 @@ function serve(s, p, ev) {
   ev.push({ k: 'serve', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z });
 }
 
-// Ghi nhận một lần chạm. Trả về false nếu phạm lỗi chạm quá 3 lần.
+// Một người không được chạm hai lần liền, phải để đồng đội chạm xen giữa. Đội chỉ có một người thì miễn; chắn bóng không tính.
+export function mayTouch(s, p) {
+  const b = s.ball;
+  return !(b.lastPid === p.id && b.lastTeam === p.team && b.touches > 0 && teamOf(s, p.team).length > 1);
+}
+
+// Ghi nhận một lần chạm. Trả về false nếu phạm lỗi: một người chạm 2 lần liền, hoặc đội chạm quá 3 lần.
 function countTouch(s, p, ev) {
   const b = s.ball;
   if (b.lastTeam !== p.team) b.touches = 0;
   const same = b.lastPid === p.id && s.tick - b.lastTick < 9; // chạm người rồi vung tay ngay = 1 lần
-  if (!same) b.touches++;
+  if (!same && !mayTouch(s, p)) { award(s, 1 - p.team, 'double', ev, p.id); return false; }
+  if (!same) { b.touches++; s.rally++; }
   Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick });
   if (b.touches > MAX_TOUCHES) { award(s, 1 - p.team, 'touches', ev); return false; }
   return true;
@@ -189,19 +201,20 @@ function contact(s, p, ev) {
   const b = s.ball, f = fwd(p.team);
   if (s.phase !== 'rally' || b.ghost === p.team || b.x * f > 0.35) return;
   const air = p.y > 0.15, diving = p.dive > 0 || p.recover > 12;
+  const since = s.tick - b.lastTick; if (since >= 9 && since < 22 && !mayTouch(s, p)) return; // vừa chạm xong, vung tay hơi trễ thì bỏ qua, chưa bắt lỗi
   const dx = b.x - p.x, dz = b.z - p.z, dy = b.y - p.y;
   const body = diving
     ? Math.hypot(dx - p.fx * 0.6, dz - p.fz * 0.6) < 1.15 && dy < 1.25
     : Math.hypot(dx, dz) < 0.78 && dy < 1.95;
 
-  if (p.arm > 0 && !diving && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return setBall(s, p, ev);
+  if (p.arm > 0 && !diving && ((p.touchCd === 0 && mayTouch(s, p)) || (since < 9 && b.lastPid === p.id)) && inReach(p, b)) return setBall(s, p, ev);
   if (body && p.charge > 0) startSwing(s, p, ev); // đang gồng mà bóng tới thì tự đánh
   if (p.swing > 0 && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return strike(s, p, air, ev);
   if (p.touchCd > 0) return;
 
   // Chắn: đang nhảy sát lưới, bóng từ đối phương bay qua
   if (air && p.x * f > -1.5 && b.lastTeam === 1 - p.team && b.vx * f < 0 && b.y > NET_H - 0.15 && dy < 2.75 && Math.abs(dx) < 0.95 && Math.abs(dz) < 0.95) {
-    Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: 0 }); // chắn không tính lượt chạm
+    Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: 0 }); s.rally++; // chắn không tính lượt chạm
     b.vx = f * Math.max(4.5, Math.abs(b.vx) * 0.55); b.vy = Math.max(b.vy * 0.2, -0.5); b.vz = b.vz * 0.4 + dz * 1.5;
     p.touchCd = 14; s.freeze = 3;
     ev.push({ k: 'block', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z });
@@ -259,15 +272,16 @@ function strike(s, p, air, ev) {
   done('pass');
 }
 
-function award(s, team, why, ev) {
+function award(s, team, why, ev, bad = null) { // bad: người phạm lỗi
   if (s.phase !== 'rally') return;
   s.score[team]++;
+  s.streak = s.streakTeam === team ? s.streak + 1 : 1; s.streakTeam = team;
   const scorer = why === 'ground' && s.ball.lastTeam === team ? s.players.find((p) => p.id === s.ball.lastPid) : null;
   if (scorer) scorer.points++;
   if (s.serveTeam !== team) { s.serveTeam = team; s.serveIdx[team]++; }
   if (s.score[team] >= s.target && s.score[team] - s.score[1 - team] >= 2) s.winner = team;
   s.phase = 'point'; s.timer = POINT_TICKS;
-  ev.push({ k: 'point', tick: s.tick, team, why, pid: scorer ? scorer.id : null, x: s.ball.x, y: s.ball.y, z: s.ball.z });
+  ev.push({ k: 'point', tick: s.tick, team, why, streak: s.streak, pid: scorer ? scorer.id : null, bad, x: s.ball.x, y: s.ball.y, z: s.ball.z });
 }
 
 function moveBall(s, ev) {

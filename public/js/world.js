@@ -8,7 +8,7 @@ const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const sph = new T.SphereGeometry(1, 10, 7), cyl = new T.CylinderGeometry(1, 1, 1, 10), box = new T.BoxGeometry(1, 1, 1), cone = new T.ConeGeometry(1, 1, 12);
 const flat = (color, opts) => new T.MeshBasicMaterial({ color, ...opts });
 const SUN = [5, 17, 7], SHORE = 23.6, STRETCH = 1.18; // hướng nắng, bán kính mép nước, đảo hơi dài theo x
-const time = { value: 0 };
+const time = { value: 0 }, NIGHT = new T.Color('#5866a6'), DAY_FOG = new T.Color('#c9efe9');
 
 function canvasTex(w, h, draw, repeat, srgb = true) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
@@ -55,7 +55,7 @@ const SEA_VERT = `varying vec2 vP;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`;
-const SEA_FRAG = `uniform float t; uniform sampler2D map; uniform vec3 c0, c1, c2; varying vec2 vP;
+const SEA_FRAG = `uniform float t, night; uniform sampler2D map; uniform vec3 c0, c1, c2; varying vec2 vP;
 #include <fog_pars_fragment>
 void main() {
   vec2 q = vP / vec2(${STRETCH}, 1.); float a = atan(q.y, q.x);
@@ -66,7 +66,7 @@ void main() {
   c = mix(c, vec3(1.), min(m1.g, m2.g) * 1.5 * (1. - smoothstep(4., 24., d)));                // nắng lấp lánh dưới nước nông
   float swash = .35 + .45 * sin(t * .85 + sin(a * 3.) * 1.5), foam = 1. - smoothstep(swash, swash + .12, d);
   for (int i = 0; i < 2; i++) { float p = fract(t * .085 + float(i) * .5), at = mix(7.5, .6, p); foam = max(foam, smoothstep(.3, .2, abs(d - at + sin(a * 23. + float(i) * 2.) * .22)) * smoothstep(0., .35, p) * step(.18, m1.b + p * .55)); } // lớp sóng chạy vào bờ
-  gl_FragColor = vec4(mix(c, vec3(1.), foam), 1.);
+  gl_FragColor = vec4(mix(c, vec3(1.), foam) * mix(vec3(1.), vec3(${NIGHT.toArray().map((v) => v.toFixed(3))}), night), 1.);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
@@ -94,15 +94,16 @@ const banner = (text, bg, fg, w = 1024, h = 150, size = 92) => canvasTex(w, h, (
 export function buildWorld(scene, gl) {
   scene.fog = new T.Fog('#c9efe9', 50, 210);
   // trời
+  const dim = []; const night = { value: 0 }, dimmed = (m) => { dim.push([m, m.color.clone()]); return m; }; // dimmed: vật tối đi lúc điểm quyết định
   const dome = new T.SphereGeometry(240, 24, 20), dp = dome.attributes.position, dc = new Float32Array(dp.count * 3), sky = ['#fbf3d8', '#cdf1ea', '#7fd4ea', '#3fb0de'].map((c) => new T.Color(c));
   for (let i = 0; i < dp.count; i++) { const h = Math.max(0, dp.getY(i)), k = h < 18 ? h / 18 : h < 70 ? 1 + (h - 18) / 52 : Math.min(3, 2 + (h - 70) / 110), n = Math.min(2, Math.floor(k)), c = sky[n].clone().lerp(sky[n + 1], k - n); dc.set([c.r, c.g, c.b], i * 3); }
   dome.setAttribute('color', new T.BufferAttribute(dc, 3));
-  scene.add(new T.Mesh(dome, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })));
+  scene.add(new T.Mesh(dome, dimmed(new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false }))));
   const sun = new T.DirectionalLight('#fff1d2', 1.9); sun.position.set(...SUN); sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 11, bottom: -10, near: 1, far: 34 }); scene.add(sun, new T.HemisphereLight('#f3fdff', '#eccf9c', 1.45));
 
   // biển: một mặt duy nhất, màu và bọt sóng tính theo khoảng cách tới bờ
-  const sea = new T.Mesh(new T.RingGeometry(21.5, 235, 64, 1), new T.ShaderMaterial({ vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true, uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), t: time, map: { value: seaTexture() }, c0: { value: new T.Color('#8fe6d6') }, c1: { value: new T.Color('#35bfc4') }, c2: { value: new T.Color('#1790b4') } } }));
+  const sea = new T.Mesh(new T.RingGeometry(21.5, 235, 64, 1), new T.ShaderMaterial({ vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true, uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), t: time, night, map: { value: seaTexture() }, c0: { value: new T.Color('#8fe6d6') }, c1: { value: new T.Color('#35bfc4') }, c2: { value: new T.Color('#1790b4') } } }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.2; scene.add(sea);
 
   // ---------- đồ vật đứng yên ----------
@@ -153,12 +154,13 @@ export function buildWorld(scene, gl) {
   sg.setAttribute('color', new T.BufferAttribute(sc, 3)); sg.computeVertexNormals();
   const sandMat = new T.MeshLambertMaterial({ map: sandTexture(), vertexColors: true });
   sandMat.onBeforeCompile = (s) => {
-    s.uniforms.baked = { value: bake.texture };
+    s.uniforms.baked = { value: bake.texture }; s.uniforms.night = night;
     s.vertexShader = 'varying vec2 vB;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position.xy / 50. + .5;');
-    s.fragmentShader = 'varying vec2 vB; uniform sampler2D baked;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vec3(.47, .5, .56), texture2D(baked, vB).r);');
+    s.fragmentShader = 'varying vec2 vB; uniform sampler2D baked; uniform float night;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vec3(.47, .5, .56), texture2D(baked, vB).r);\nvec2 away = max(abs((vB - .5) * vec2(59., 50.)) - vec2(8.3, 4.2), 0.);\ndiffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.1, 1.05, .95), vec3(' + NIGHT.toArray().map((v) => v.toFixed(3)) + '), smoothstep(.2, 4.2, length(away))), night);');
   };
   const sand = new T.Mesh(sg, sandMat); sand.rotation.x = -Math.PI / 2; sand.scale.x = STRETCH; sand.receiveShadow = true; scene.add(sand);
   const dots = []; for (let i = 0; i < 150; i++) { const a = rnd() * 6.283, r = 9 + rnd() * 12.5; dots.push(part(new T.CircleGeometry(1, 7), i % 5 ? '#e0b673' : '#fff3df', [Math.cos(a) * r * STRETCH, 0.006, Math.sin(a) * r], [0.06 + rnd() * 0.12, 0.05 + rnd() * 0.05, 1], [-Math.PI / 2, 0, rnd() * 3])); }
+  scene.add(new T.Mesh(merge(dots.splice(0)), dimmed(flat('#ffffff', { vertexColors: true }))));
   // vạch sân: mỗi nửa sân một màu đội
   const w = 0.11;
   for (const t of [0, 1]) {
@@ -173,37 +175,53 @@ export function buildWorld(scene, gl) {
   netMat.onBeforeCompile = (s) => { Object.assign(s.uniforms, { wind: time, hz: hit.z, hp: hit.p }); s.vertexShader = 'uniform float wind, hz, hp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sag = sin(uv.y * 3.1416), far = (position.x - hz) / 1.3; transformed.z += sag * (sin(position.x * 1.7 + wind * 1.6) * .025 + hp * exp(-far * far) * cos(wind * 24.));'); };
   const mesh = new T.Mesh(new T.PlaneGeometry(NET_W * 2, NET_H - 0.95, 32, 5), netMat); mesh.rotation.y = Math.PI / 2; mesh.position.y = (NET_H + 0.95) / 2; scene.add(mesh);
   const post = solid(N, undefined, false); scene.add(post);
-  const line = windy(outline(0.035)), props = new T.Mesh(merge(prop), windy(toon)), ink = new T.Mesh(props.geometry, line); props.add(ink); scene.add(props);
+  const line = windy(outline(0.035)), props = new T.Mesh(merge(prop), dimmed(windy(toon))), ink = new T.Mesh(props.geometry, line); props.add(ink); scene.add(props);
 
   // cờ bay, băng rôn, biển hiệu
   const cloth = (tex, color, amp) => { const m = new T.MeshBasicMaterial({ map: tex, color, side: T.DoubleSide }); m.onBeforeCompile = (s) => { s.uniforms.wind = time; s.vertexShader = 'uniform float wind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.z += sin(position.x * ${amp > 0.1 ? '4.5' : '1.2'} - wind * ${amp > 0.1 ? '6.' : '1.8'}) * ${amp.toFixed(3)} * ${amp > 0.1 ? 'uv.x' : 'sin(uv.x * 3.1416)'};`); }; m.customProgramCacheKey = () => 'cloth' + amp; return m; };
   const flagG = new T.PlaneGeometry(1.5, 0.9, 10, 1).translate(0.79, 0, 0), flagT = canvasTex(150, 90, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 150, 90); c.fillStyle = '#0002'; c.fillRect(0, 60, 150, 30); c.beginPath(); c.arc(75, 45, 24, 0, 7); c.fill(); });
-  for (const [t, x, z] of [[0, -14, 7], [0, -14, -7], [1, 14, 7], [1, 14, -7]]) { const f = new T.Mesh(flagG, cloth(flagT, TEAM[t].main, 0.16)); f.position.set(x, 2.9, z); f.rotation.y = 0.85; scene.add(f); }
-  const big = new T.Mesh(new T.PlaneGeometry(9.6, 1.4, 24, 1), cloth(banner('GIẢI BÓNG CHUYỀN BIỂN', '#ef5b4c', '#fffaf0'), '#ffffff', 0.09)); big.position.set(0, 3.05, -11.55); scene.add(big);
-  const sign = new T.Mesh(new T.PlaneGeometry(2.7, 0.62), flat('#ffffff', { map: banner('NƯỚC DỪA', '#fffaf0', '#1f7a56', 512, 118, 84) })); sign.position.set(18.58, 0.52, -4.6); sign.rotation.y = -Math.PI / 2; scene.add(sign);
+  for (const [t, x, z] of [[0, -14, 7], [0, -14, -7], [1, 14, 7], [1, 14, -7]]) { const f = new T.Mesh(flagG, dimmed(cloth(flagT, TEAM[t].main, 0.16))); f.position.set(x, 2.9, z); f.rotation.y = 0.85; scene.add(f); }
+  const big = new T.Mesh(new T.PlaneGeometry(9.6, 1.4, 24, 1), dimmed(cloth(banner('GIẢI BÓNG CHUYỀN BIỂN', '#ef5b4c', '#fffaf0'), '#ffffff', 0.09))); big.position.set(0, 3.05, -11.55); scene.add(big);
+  const sign = new T.Mesh(new T.PlaneGeometry(2.7, 0.62), dimmed(flat('#ffffff', { map: banner('NƯỚC DỪA', '#fffaf0', '#1f7a56', 512, 118, 84) }))); sign.position.set(18.58, 0.52, -4.6); sign.rotation.y = -Math.PI / 2; scene.add(sign);
 
   // núi, mây
-  const far = [], near = [];
+  const farToon = dimmed(toon.clone()), far = [], near = [];
   for (let i = 0; i < 15; i++) { const a = (i / 15) * 6.283 + rnd() * 0.25, r = 128 + rnd() * 30; far.push(karst(Math.cos(a) * r, Math.sin(a) * r, 11 + rnd() * 11, 20 + rnd() * 20, '#6fb3a0', '#a9c9bd')); }
   for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.283 + 0.3 + rnd() * 0.3, r = 74 + rnd() * 22; near.push(karst(Math.cos(a) * r, Math.sin(a) * r, 5 + rnd() * 7, 12 + rnd() * 15, i % 2 ? '#3f9a68' : '#55ab70', '#c4c0a6')); }
-  scene.add(new T.Mesh(merge([...far, ...near]), toon));
+  scene.add(new T.Mesh(merge([...far, ...near]), farToon));
   const cl = [], white = new T.Color('#ffffff'), low = new T.Color('#c4e2f0'), puff = new T.SphereGeometry(1, 12, 9);
   for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.283 + rnd() * 0.3, r = 150, y = 46 + rnd() * 34, k = 5 + rnd() * 4; for (const [d, h, s] of [[-1.7, -0.1, 0.7], [-0.6, 0.35, 1.1], [0.55, 0.2, 0.95], [1.6, -0.1, 0.75], [2.5, -0.25, 0.45]]) cl.push(part(puff, '#ffffff', [Math.cos(a) * r - Math.sin(a) * d * k, y + h * k, Math.sin(a) * r + Math.cos(a) * d * k], [k * s, k * s * 0.72, k * s])); }
   for (const g of cl) { const n = g.attributes.normal, c = g.attributes.color, C = new T.Color(); for (let i = 0; i < n.count; i++) { C.copy(low).lerp(white, Math.min(1, Math.max(0, n.getY(i) * 1.6 + 0.75))); c.setXYZ(i, C.r, C.g, C.b); } }
-  const clouds = new T.Mesh(merge(cl), flat('#ffffff', { fog: false, vertexColors: true })); scene.add(clouds);
+  const clouds = new T.Mesh(merge(cl), dimmed(flat('#ffffff', { fog: false, vertexColors: true }))); scene.add(clouds);
 
   // thuyền thúng
   const boats = [[-14, -40, '#7b5bd6'], [30, -36, '#ef5b4c'], [40, 22, '#ffc83d'], [-42, 14, '#29a39a']].map(([x, z, c], i) => {
     const b = solid([part(new T.SphereGeometry(1.7, 16, 8, 0, 6.283, Math.PI / 2, Math.PI / 2), '#b87b3c', [0, 0.55, 0], [1, 0.75, 1]), part(new T.TorusGeometry(1.68, 0.12, 6, 20), '#d8a964', [0, 0.58, 0], 1, [Math.PI / 2, 0, 0]), part(sph, c, [0, 0.85, 0], [0.42, 0.55, 0.38]), part(sph, '#c98a5b', [0, 1.55, 0], 0.33), part(new T.ConeGeometry(0.62, 0.4, 14), '#f0d79a', [0, 1.9, 0])], outline(0.05), false);
-    b.position.set(x, -0.3, z); b.rotation.y = i * 2; scene.add(b); return b;
+    b.traverse((o) => { if (o.material === toon) o.material = farToon; }); b.position.set(x, -0.3, z); b.rotation.y = i * 2; scene.add(b); return b;
   });
   // hải âu: mỗi con 2 cánh, vỗ cánh bằng cách dời đỉnh
   const gulls = Array.from({ length: 7 }, (_, i) => ({ r: 26 + rnd() * 30, y: 11 + rnd() * 9, a: rnd() * 6.283, v: (0.05 + rnd() * 0.05) * (i % 2 ? 1 : -1), f: rnd() * 6 })), gp = new Float32Array(gulls.length * 12 * 3), gg = new T.BufferGeometry();
-  gg.setAttribute('position', new T.BufferAttribute(gp, 3)); const birds = new T.Mesh(gg, flat('#ffffff', { side: T.DoubleSide, fog: false })); birds.frustumCulled = false; scene.add(birds);
+  gg.setAttribute('position', new T.BufferAttribute(gp, 3)); const birds = new T.Mesh(gg, dimmed(flat('#ffffff', { side: T.DoubleSide, fog: false }))); birds.frustumCulled = false; scene.add(birds);
+
+  // đèn rọi lúc điểm quyết định: 4 luồng sáng giả, cộng màu vào hình chứ không phải đèn thật
+  const beams = [[-7, -10, -3.6, -0.8], [7, -10, 3.6, -0.8], [-7, 10, -3.6, 0.8], [7, 10, 3.6, 0.8]].map(([x, z, tx, tz]) => {
+    const a = new T.Vector3(x, 12, z), d = new T.Vector3(tx, 0, tz).sub(a), n = d.length(), g = part(new T.CylinderGeometry(0.25, 3.4, n, 24, 6, true), '#ffffff'), p = g.attributes.position, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) { const k = (p.getY(i) / n + 0.5) ** 1.5; c.setXYZ(i, k, k * 0.92, k * 0.7); }
+    return g.applyMatrix4(new T.Matrix4().compose(a.addScaledVector(d, 0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, -1, 0), d.normalize()), new T.Vector3(1, 1, 1)));
+  });
+  const beam = new T.Mesh(merge(beams), new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, uniforms: { k: { value: 0 } },
+    vertexShader: 'attribute vec3 color; varying vec3 vC, vN, vV; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform float k; varying vec3 vC, vN, vV; void main() { float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC * e * e * k, 1.); }' })); beam.visible = false; scene.add(beam); // luồng sáng mờ dần ra mép
+  const tint = new T.Color(); let lite = false;
 
   return {
     sun,
-    lite(on) { ink.visible = !on; birds.visible = !on; }, // máy yếu: bớt viền đồ vật xa
+    drama(k) { // 0: ban ngày, 1: tối lại, chỉ sân sáng
+      if (night.value === k) return;
+      night.value = k; tint.set('#ffffff').lerp(NIGHT, k); for (const [m, c] of dim) m.color.copy(c).multiply(tint);
+      scene.fog.color.copy(DAY_FOG).multiply(tint); beam.visible = k > 0.01 && !lite; beam.material.uniforms.k.value = k * 0.5;
+    },
+    lite(on) { lite = on; beam.visible = night.value > 0.01 && !on; ink.visible = !on; birds.visible = !on; }, // máy yếu: bớt viền đồ vật xa
     netHit(z, power) { hit.z.value = -z; hit.p.value = Math.min(0.32, power); },
     update(t, dt) {
       time.value = t; clouds.rotation.y = t * 0.002; hit.p.value *= Math.exp(-dt * 4.5);

@@ -100,7 +100,7 @@ const SEG = { a: [0, 1, 1, 0], b: [1, 0.5, 0, 1], c: [1, -0.5, 0, 1], d: [0, -1,
 const DIGIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abcfgd'];
 function numberParts(n, k, y, z, size) {
   const P = [], ds = String(n).split('');
-  ds.forEach((d, i) => { const cx = (i - (ds.length - 1) / 2) * size * 1.5 * -k; for (const c of DIGIT[d]) { const [sx, sy, h] = SEG[c]; P.push(part(box, '#ffffff', [cx - k * sx * size * 0.42, y + sy * size * 0.8, z * k], h ? [size * 1.05, size * 0.3, 0.05] : [size * 0.3, size * 0.95, 0.05])); } });
+  ds.forEach((d, i) => { const cx = (i - (ds.length - 1) / 2) * size * 1.5 * k; for (const c of DIGIT[d]) { const [sx, sy, h] = SEG[c]; P.push(part(box, '#ffffff', [cx + k * sx * size * 0.42, y + sy * size * 0.8, z * k], h ? [size * 1.05, size * 0.3, 0.05] : [size * 0.3, size * 0.95, 0.05])); } });
   return P;
 }
 function rigged(groups) {

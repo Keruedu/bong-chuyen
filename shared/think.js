@@ -1,5 +1,5 @@
 // Bộ não của người máy: nhìn trạng thái trận, trả về các phím cần bấm. Server và bot test dùng chung.
-import { IN, fwd, landing, inReach } from './sim.js';
+import { IN, fwd, landing, inReach, mayTouch } from './sim.js';
 
 // err: đoán điểm rơi lệch (m), react: số nhịp phản xạ [ít nhất, thêm ngẫu nhiên], leap: tỉ lệ dám nhảy đập,
 // smart: tỉ lệ đập vào chỗ trống, và biết tính lúc nào phải lao mới kịp
@@ -28,17 +28,21 @@ export function think(s, id, mem = {}, level = 1) {
   // Như người thật: mỗi cú đánh cần chút thời gian phản xạ và đoán điểm rơi hơi lệch
   if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.react = lv.react[0] + Math.random() * lv.react[1]; mem.leap = Math.random() < lv.leap; }
   if (b.lastTeam !== p.team && s.tick - b.lastTick < mem.react) return p.prev & ~(IN.HIT | IN.DIVE | IN.JUMP | IN.SET);
-  const l = landing(b), blur = Math.min(1, l.t / 50); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
+  const l = landing(b), at = { x: l.x, z: l.z }, blur = Math.min(1, l.t / 50); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
   const mine = l.x * f < 0, mates = s.players.filter((q) => q.team === p.team);
   const go = (x, z, eps = 0.25) => {
     const dx = (x - p.x) * f, dz = (z - p.z) * f;
     return (dx > eps ? IN.F : dx < -eps ? IN.B : 0) | (dz > eps ? IN.R : dz < -eps ? IN.L : 0);
   };
-  const dist = (q) => Math.hypot(q.x - l.x, q.z - l.z) + (q.id === b.lastPid && b.touches > 0 ? 2 : 0);
+  const dist = (q) => Math.hypot(q.x - l.x, q.z - l.z) + (mayTouch(s, q) ? 0 : 99); // vừa chạm xong thì phải nhường đồng đội
   const chaser = mates.reduce((a, q) => (dist(q) < dist(a) ? q : a));
   const home = go(-f * (mates.length === 1 ? 4.6 : mates[0].id === id ? 3.4 : 5.4), mates.length === 1 ? 0 : (mates[0].id === id ? -1.6 : 1.6), 0.4);
   if (!mine || (!l.in && b.lastTeam !== p.team)) return home; // bóng ra ngoài thì để yên
-  if (chaser.id !== id) return home;
+  if (chaser.id !== id) {
+    const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz);
+    if (!mayTouch(s, p) && d < 1.7) return d < 0.2 ? IN.B : go(p.x + dx / d * 2, p.z + dz / d * 2); // tránh ra kẻo bóng rơi trúng người
+    return home;
+  }
   const air = p.y > 0.15, attack = b.lastTeam === p.team && b.touches >= 1 && Math.abs(p.x) < 4 && (mem.leap || p.y > 0.15);
   if (attack && mem.aim === undefined && Math.random() < (lv.smart ?? 0)) mem.aim = openShot(s, p);
   mem.aim ??= [0, IN.L, IN.R][Math.floor(Math.random() * 3)] | (Math.random() < 0.4 ? IN.F : 0);

@@ -32,6 +32,8 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 - Đánh dưới đất: không giữ hướng là hất lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
 - Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
 - Nhảy sát lưới lúc đối phương đập là chắn bóng.
+- Đội 2 người: một người chạm 2 lần liền là mất điểm. Chắn bóng không tính, chơi một mình thì được miễn.
+- Phát bóng phải đứng sau vạch cuối sân, dẫm vạch là mất điểm. Nhảy từ sau vạch rồi đáp vào trong sân thì được.
 - Máy yếu thì bấm **Đồ họa: Đẹp** ở góc phải để đổi sang **Nhẹ**.
 - WASD bị bộ gõ tiếng Việt (Unikey) làm loạn thì tắt bộ gõ hoặc dùng phím mũi tên.
 
