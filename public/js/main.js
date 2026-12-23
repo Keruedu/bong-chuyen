@@ -69,7 +69,7 @@ const inputsFor = (s, bits) => Object.fromEntries(s.players.map((p) => [p.id, p.
 // ---------- Phím ----------
 const KEYS = {
   ArrowLeft: IN.L, ArrowRight: IN.R, ArrowUp: IN.F, ArrowDown: IN.B, KeyA: IN.L, KeyD: IN.R, KeyW: IN.F, KeyS: IN.B,
-  Space: IN.JUMP, KeyC: IN.HIT, KeyJ: IN.HIT, KeyV: IN.DIVE, KeyK: IN.DIVE,
+  Space: IN.JUMP, KeyC: IN.HIT, KeyJ: IN.HIT, KeyV: IN.DIVE, KeyK: IN.DIVE, KeyX: IN.SET, KeyL: IN.SET,
 };
 const down = new Set();
 let taps = 0; // phím nhấp nhanh hơn một nhịp vẫn được tính

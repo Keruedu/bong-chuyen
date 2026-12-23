@@ -27,7 +27,7 @@ export function think(s, id, mem = {}, level = 1) {
   if (s.phase !== 'rally') return 0;
   // Như người thật: mỗi cú đánh cần chút thời gian phản xạ và đoán điểm rơi hơi lệch
   if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.react = lv.react[0] + Math.random() * lv.react[1]; mem.leap = Math.random() < lv.leap; }
-  if (b.lastTeam !== p.team && s.tick - b.lastTick < mem.react) return p.prev & ~(IN.HIT | IN.DIVE | IN.JUMP);
+  if (b.lastTeam !== p.team && s.tick - b.lastTick < mem.react) return p.prev & ~(IN.HIT | IN.DIVE | IN.JUMP | IN.SET);
   const l = landing(b), blur = Math.min(1, l.t / 50); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
   const mine = l.x * f < 0, mates = s.players.filter((q) => q.team === p.team);
   const go = (x, z, eps = 0.25) => {
@@ -55,6 +55,7 @@ export function think(s, id, mem = {}, level = 1) {
   const d = Math.hypot(l.x - p.x, l.z - p.z);
   const late = lv.smart ? l.t < 26 && d > 1.1 && d - 1 > 6.2 * l.t / 60 : l.t < 24 && d > 1.6; // chạy không kịp nữa
   if (lv.dive && late && d < 4.5 && !p.recover) return bits | IN.DIVE;
+  if (mates.length > 1 && (b.lastTeam !== p.team || b.touches === 0)) return d < 1.8 && l.t < 45 ? bits | IN.SET : bits; // chạm đầu: chuyền cho đồng đội đập
   if (inReach(p, b) && b.vy < 0) return 0;
   if (d < 1.5 && l.t < 45) bits |= IN.HIT;
   return bits;

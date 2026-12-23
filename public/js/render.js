@@ -57,6 +57,7 @@ export class Renderer {
     if (e.k === 'smash') { this.burst(e, 22, '#ffd34d', 7); this.burst(e, 12, '#ffffff', 5); this.shake = Math.max(this.shake, 0.12 + (e.v - SMASH_V) * 0.016); }
     else if (e.k === 'block') { this.burst(e, 16, '#ffffff', 5); this.shake = Math.max(this.shake, 0.14); this.say('CHẮN!', e, '#fff'); }
     else if (e.k === 'dig') { this.burst(e, 9, '#ffffff', 3.5); this.say('CỨU BÓNG!', e, '#fff'); }
+    else if (e.to) { this.burst(e, 9, '#8fe3c0', 3, { r: 0.06 }); this.say('CHUYỀN!', e, '#b8f5d8'); }
     else if (e.k === 'bump' || e.k === 'pass' || e.k === 'serve') this.burst(e, 6, '#ffffff', 2.4, { r: 0.05 });
     else if (e.k === 'dive') this.burst(e, 16, '#e6be7c', 3.2, { g: 11 });
     else if (e.k === 'land') { this.burst(e, 7, '#e6be7c', 1.8, { g: 9, r: 0.05 }); this.squash(e.pid, 0.8); }
@@ -102,7 +103,7 @@ export class Renderer {
       const ch = this.person(p.id, looks[p.id] ?? DEF, p.team, seen), speed = Math.hypot(p.vx, p.vz), win = done && p.team === winTeam, busy = p.charge > 0 || p.swing > 0;
       ch.root.position.set(p.x, p.y, p.z); ch.root.scale.setScalar(1.12);
       const face = p.dive || p.recover > 5 || (speed > 1 && !busy && p.y < 0.1) ? Math.atan2(p.fx, p.fz) : done ? (v.side ? 0 : -fwd(p.team) * Math.PI / 2) : Math.atan2(busy || p.y > 0.1 ? fwd(p.team) : b.x - p.x, busy || p.y > 0.1 ? 0 : b.z - p.z);
-      ch.pose({ yaw: face, speed, air: p.y > 0.05, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, dive: p.dive > 0 || p.recover > 7, cheer: win && speed < 1, sad: done && !win, t }, dt);
+      ch.pose({ yaw: face, speed, air: p.y > 0.05, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, set: p.arm > 0, dive: p.dive > 0 || p.recover > 7, cheer: win && speed < 1, sad: done && !win, t }, dt);
       spots[p.id] = { x: p.x, y: p.y + 1.95, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
       if (p.id === me) { this.flash(this.mine, true, p.x, p.z, 0.03); this.mine.material.color.set(TEAM[p.team].main); }
     }

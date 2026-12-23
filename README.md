@@ -25,10 +25,11 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 | ← ↑ ↓ → (WASD) | Cần ảo bên trái | Chạy |
 | Cách | Nhảy | Nhảy |
 | C (J, chuột trái) | Đánh | Giữ để gồng, thả để đánh |
+| X (L) | Chuyền | Chuyền bổng cho đồng đội, giữ sẵn cũng được. Chơi một mình thì tự tung cho mình đập |
 | V (K, chuột phải) | Lao | Lao cứu bóng |
 
 - Chạy tới vòng tròn trên cát. Bóng viền vàng là đánh được.
-- Dưới đất: không giữ hướng là chuyền lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
+- Đánh dưới đất: không giữ hướng là hất lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
 - Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
 - Nhảy sát lưới lúc đối phương đập là chắn bóng.
 - WASD bị bộ gõ tiếng Việt (Unikey) làm loạn thì tắt bộ gõ hoặc dùng phím mũi tên.

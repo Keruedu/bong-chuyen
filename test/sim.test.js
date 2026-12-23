@@ -86,3 +86,19 @@ test('bot đánh hết trận: không kẹt, không lọt lưới, không số l
     console.log(`${n}v${m}`, `${(ticks / 480).toFixed(0)}s/trận`, `${((c.pass + c.bump + c.smash + (c.dig ?? 0)) / rallies).toFixed(1)} chạm/điểm`, JSON.stringify(c), JSON.stringify(why));
   }
 });
+
+test('nút chuyền: bóng tới chỗ đồng đội, cả hai đội; bấm sớm hay giữ sẵn đều được', () => {
+  for (const team of [0, 1]) for (const [mx, mz] of [[2, 3], [3, -2], [6, 1]]) for (const tap of [0, 1]) {
+    const s = rally(2, 2), f = team ? -1 : 1, [p, m] = s.players.filter((q) => q.team === team);
+    Object.assign(p, { x: -f * 5.5, z: 0 }); Object.assign(m, { x: -f * mx, z: mz });
+    Object.assign(s.ball, { x: -f * 5.5, z: 0.3, y: 3.2, vx: 0, vy: -4, vz: 0, lastTeam: 1 - team, lastPid: 'z', touches: 1, side: team });
+    const ev = tap ? run(s, { [p.id]: IN.SET }, 1) : []; run(s, tap ? {} : { [p.id]: IN.SET }, 14, ev);
+    const e = ev.find((q) => q.k === 'pass'), l = landing(s.ball); assert.equal(e?.to, m.id); assert.equal(s.ball.touches, 1);
+    assert.ok(Math.abs(l.z - mz) < 0.3 && Math.abs(-f * l.x - Math.min(3.4, mx)) < 0.3 && l.in, JSON.stringify({ team, mx, mz, l }));
+  }
+});
+
+test('nút chuyền: một mình thì tự tung gần lưới, lượt thứ ba thì qua lưới', () => {
+  const go = (touches) => { const s = rally(1, 1), p = s.players[0]; Object.assign(p, { x: -4, z: 1 }); Object.assign(s.ball, { x: -4, z: 1, y: 1.6, vx: 0, vy: -1, vz: 0, lastTeam: 0, lastPid: 'x', touches }); step(s, { a0: IN.SET }); return landing(s.ball); };
+  const a = go(1); assert.ok(a.x < -1 && a.x > -2.2 && a.in); const b = go(2); assert.ok(b.x > 0 && b.in);
+});

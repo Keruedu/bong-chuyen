@@ -4,8 +4,8 @@
 export const LEN = 8, WID = 4, NET_H = 2.2, NET_W = 4.3, NET_R = 0.05, BALL_R = 0.3;
 export const TICK = 60, DT = 1 / TICK;
 // Hướng tính theo góc nhìn của đội mình: F = về phía lưới, R = bên phải khi nhìn lên lưới
-export const IN = { L: 1, R: 2, F: 4, B: 8, HIT: 16, JUMP: 32, DIVE: 64 };
-export const IN_MASK = 127, CHARGE_MAX = 36, MAX_TOUCHES = 3, SMASH_V = 11.5;
+export const IN = { L: 1, R: 2, F: 4, B: 8, HIT: 16, JUMP: 32, DIVE: 64, SET: 128 };
+export const IN_MASK = 255, CHARGE_MAX = 36, MAX_TOUCHES = 3, SMASH_V = 11.5;
 
 const BALL_G = 9.8, PLAYER_G = 23, SPEED = 6.2, JUMP = 7.3;
 const FREE_X = 2.6, FREE_Z = 2.2; // khoảng chạy ngoài vạch
@@ -18,7 +18,7 @@ const inCourt = (x, z) => Math.abs(x) <= LEN + BALL_R * 0.6 && Math.abs(z) <= WI
 export function newPlayer(id, team) {
   return {
     id, team, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fx: fwd(team), fz: 0, prev: 0,
-    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0,
+    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0, arm: 0,
   };
 }
 
@@ -43,7 +43,7 @@ export function setupServe(s) {
     ps.forEach((p, i) => {
       let depth = 4.6, side = ps.length === 1 ? 0 : i === 0 ? -1.9 : 1.9;
       if (t === s.serveTeam) { depth = p.id === s.servePid ? LEN + 0.5 : 2.6; side = 0; }
-      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0 });
+      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0 });
     });
   }
   Object.assign(s.ball, { vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: s.serveTeam });
@@ -97,11 +97,12 @@ function movePlayer(s, p, bits, ev) {
   if (p.swing > 0) p.swing--;
   if (p.swingCd > 0) p.swingCd--;
   if (p.jb > 0) p.jb--;
+  if (pressed & IN.SET) p.arm = 12; else if (p.arm > 0 && !(bits & IN.SET)) p.arm--; // giữ nút là chờ bóng tới, chuyền xong phải bấm lại
   if (pressed & IN.JUMP) p.jb = 7; // bấm nhảy sớm một chút vẫn ăn
 
   if (pressed & IN.DIVE && grounded && !p.dive && !p.recover && !serving) {
     if (h.any) { p.fx = h.x; p.fz = h.z; }
-    p.dive = 17; p.vy = 1.6; p.charge = 0; p.swing = 0;
+    p.dive = 17; p.vy = 1.6; p.charge = 0; p.swing = 0; p.arm = 0;
     ev.push({ k: 'dive', tick: s.tick, pid: p.id, x: p.x, y: 0.2, z: p.z });
   }
   if (p.dive > 0) {
@@ -193,6 +194,7 @@ function contact(s, p, ev) {
     ? Math.hypot(dx - p.fx * 0.6, dz - p.fz * 0.6) < 1.15 && dy < 1.25
     : Math.hypot(dx, dz) < 0.78 && dy < 1.95;
 
+  if (p.arm > 0 && !diving && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return setBall(s, p, ev);
   if (body && p.charge > 0) startSwing(s, p, ev); // đang gồng mà bóng tới thì tự đánh
   if (p.swing > 0 && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return strike(s, p, air, ev);
   if (p.touchCd > 0) return;
@@ -220,6 +222,21 @@ function contact(s, p, ev) {
   b.vz = dz * 1.6 + p.vz * 0.25 + (fast ? b.vz * 0.16 : 0);
   b.vy = fast ? 6.2 : 6.8;
   ev.push({ k: 'bump', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z });
+}
+
+// Nút Chuyền: đưa bóng bổng tới đồng đội, kéo vào vùng đập được gần lưới. Không có đồng đội thì tự tung cho mình.
+function setBall(s, p, ev) {
+  const b = s.ball, f = fwd(p.team), mate = s.players.find((q) => q.team === p.team && q.id !== p.id);
+  p.arm = 0; p.charge = 0; p.swing = 0; p.swingCd = 20; p.touchCd = 12;
+  if (!countTouch(s, p, ev)) return;
+  const e = { k: 'pass', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z };
+  if (b.touches >= MAX_TOUCHES) launchTo(b, f * 5.6, Math.sign(heading(p, p.prev).z) * 2.9, 1.6); // hết lượt thì đưa qua lưới
+  else if (mate) {
+    const depth = -f * (mate.x + mate.vx * 0.5);
+    launchTo(b, -f * clamp(depth, 1.4, 3.4), clamp(mate.z + mate.vz * 0.5, -3.4, 3.4), 1.6);
+    e.to = mate.id;
+  } else launchTo(b, -f * 1.6, clamp(b.z, -3, 3), 1.75);
+  ev.push(e);
 }
 
 function strike(s, p, air, ev) {

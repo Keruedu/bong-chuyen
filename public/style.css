@@ -80,6 +80,7 @@ body.touch #touch { display: block; }
 .tb.hit { width: 88px; height: 88px; right: calc(20px + env(safe-area-inset-right)); bottom: 24px; background: #ffb48f; font-size: 19px; }
 .tb.jump { width: 74px; height: 74px; right: calc(118px + env(safe-area-inset-right)); bottom: 18px; background: #cdeccb; }
 .tb.dive { width: 62px; height: 62px; right: calc(30px + env(safe-area-inset-right)); bottom: 124px; background: #a9c9ff; }
+.tb.set { width: 64px; height: 64px; right: calc(98px + env(safe-area-inset-right)); bottom: 108px; background: #a8ecd0; font-size: 14px; }
 #rotate { display: none; position: absolute; left: 50%; top: 24%; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 9px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 @media (orientation: portrait) { #rotate { display: block; } }
 body.touch .desk { display: none; }

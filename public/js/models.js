@@ -114,6 +114,7 @@ export class Character {
     if (a.air) { ax = [-2.2, -2.2]; az = [0.35, 0.35]; lx = [0.5, -0.35]; bx = -0.05; }
     if (a.charge > 0) { ax = a.air ? [-2.3, -3.9 - a.charge * 0.5] : [-1.1, 0.5 + a.charge * 0.7]; az = [0.25, 0.15]; bx = a.air ? -0.25 * a.charge : 0.12; }
     if (a.swing) { ax = a.air ? [0.3, -0.7] : [-2.3, -2.3]; az = a.air ? [0.3, 0] : [-0.15, -0.15]; bx = a.air ? 0.35 : -0.05; fast = 42; }
+    if (a.set && !a.swing) { ax = [-2.6, -2.6]; az = [-0.12, -0.12]; bx = -0.06; }
     if (a.dive) { ax = [-2.9, -2.9]; az = [0.1, 0.1]; lx = [0.2, 0.05]; bx = 1.35; by = 0.16; hx = -0.75; fast = 24; }
     if (a.cheer) { const w = Math.sin(t * 9); ax = [-2.8 + w * 0.2, -2.8 - w * 0.2]; az = [0.35, 0.35]; by = Math.abs(Math.sin(t * 7)) * 0.16; }
     if (a.sad) { hx = 0.45; bx = 0.12; ax = [0.05, 0.05]; }
