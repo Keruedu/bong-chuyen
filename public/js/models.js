@@ -57,11 +57,11 @@ function headParts(look, team, tm) {
   const skin = SKINS[look.skin], hair = HAIR_COLORS[look.hairColor], P = [], tail = [];
   P.push(part(ball, skin, [0, 0, 0], [0.37, 0.345, 0.35]));
   for (const x of [-0.365, 0.365]) P.push(part(lowBall, skin, [x, -0.02, 0], [0.06, 0.085, 0.065]));
-  const style = look.hat === 1 || look.hat === 2 ? (look.hair === 4 || look.hair === 2 ? 0 : look.hair) : look.hair;
+  const covered = look.hat === 1 || look.hat === 2, style = covered ? (look.hair === 4 || look.hair === 2 ? 0 : look.hair) : look.hair;
   if (style !== 5) P.push(part(cap, hair, [0, 0.02, -0.025], [0.395, 0.375, 0.385], [-0.42, 0, 0]));
   if (style === 1) { P.push(part(ball, hair, [0, -0.06, -0.17], [0.34, 0.3, 0.22])); tail.push(part(ball, hair, [0, -0.24, -0.27], [0.3, 0.34, 0.15]), part(lowBall, hair, [0, -0.5, -0.28], [0.19, 0.16, 0.1])); }
   if (style === 2) { P.push(part(new T.TorusGeometry(0.085, 0.03, 6, 14), tm.main, [0, 0.33, -0.24], 1, [-0.75, 0, 0])); tail.push(part(ball, hair, [0, 0.42, -0.3], 0.155), part(lowBall, hair, [0, 0.3, -0.44], [0.09, 0.15, 0.08], [0.5, 0, 0])); }
-  if (style === 3) for (const [x, y, z, r] of [[-0.3, 0.14, 0, 0.16], [0.3, 0.14, 0, 0.16], [-0.2, 0.32, 0.06, 0.17], [0.2, 0.32, 0.06, 0.17], [0, 0.38, -0.05, 0.19], [-0.24, 0.16, -0.22, 0.18], [0.24, 0.16, -0.22, 0.18], [0, 0.1, -0.32, 0.18]]) P.push(part(lowBall, hair, [x, y, z], r));
+  if (style === 3) for (const [x, y, z, r] of [[-0.3, 0.14, 0, 0.16], [0.3, 0.14, 0, 0.16], [-0.2, 0.32, 0.06, 0.17], [0.2, 0.32, 0.06, 0.17], [0, 0.38, -0.05, 0.19], [-0.24, 0.16, -0.22, 0.18], [0.24, 0.16, -0.22, 0.18], [0, 0.1, -0.32, 0.18]]) if (!covered || y < 0.2) P.push(part(lowBall, hair, [x, covered ? y - 0.13 : y, z], covered ? r * 0.9 : r)); // đội nón thì chỉ còn lọn tóc dưới vành
   if (style === 4) for (const [x, z, rx, rz] of [[0, 0.14, 0.45, 0], [-0.17, 0.06, 0.2, 0.5], [0.17, 0.06, 0.2, -0.5], [0, -0.08, -0.15, 0], [-0.18, -0.16, -0.5, 0.45], [0.18, -0.16, -0.5, -0.45], [0, -0.26, -0.9, 0]]) P.push(part(spike, hair, [x, 0.4 - Math.abs(x) * 0.5 - (z < -0.1 ? 0.08 : 0), z], [0.12, 0.27, 0.12], [rx, 0, rz]));
   if (look.hat === 1) P.push(part(cone, '#f0d79a', [0, 0.36, 0], [0.62, 0.36, 0.62]));
   if (look.hat === 2) P.push(part(cap, tm.main, [0, 0.06, -0.01], [0.415, 0.38, 0.405], [-0.12, 0, 0]), part(ball, tm.dark, [0, 0.13, 0.42], [0.25, 0.028, 0.22], [0.1, 0, 0]));
