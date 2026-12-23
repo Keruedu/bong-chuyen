@@ -32,6 +32,7 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 - Đánh dưới đất: không giữ hướng là hất lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
 - Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
 - Nhảy sát lưới lúc đối phương đập là chắn bóng.
+- Máy yếu thì bấm **Đồ họa: Đẹp** ở góc phải để đổi sang **Nhẹ**.
 - WASD bị bộ gõ tiếng Việt (Unikey) làm loạn thì tắt bộ gõ hoặc dùng phím mũi tên.
 
 ## Code

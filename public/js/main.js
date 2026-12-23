@@ -253,6 +253,8 @@ $('leave').onclick = $('quit').onclick = leave;
 $('stop').onclick = () => send({ t: 'stop' });
 $('full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); $('full').blur(); };
 $('menu').onclick = () => { $('corner').classList.toggle('open'); $('menu').blur(); };
+const gfx = (lite) => { R.setLite(lite); store(localStorage, 'lite', lite); $('gfx').textContent = lite ? 'Đồ họa: Nhẹ' : 'Đồ họa: Đẹp'; };
+$('gfx').onclick = () => { gfx(!R.lite); $('gfx').blur(); }; gfx(store(localStorage, 'lite') === true);
 const muteLabel = () => { $('mute').textContent = audio.isMuted() ? 'Bật tiếng' : 'Tắt tiếng'; };
 $('mute').onclick = () => { audio.toggleMute(); muteLabel(); $('mute').blur(); }; muteLabel();
 $('emojis').append(...EMOJIS.map((e) => el('button', { textContent: e, ariaLabel: `Thả ${e}`, onclick: (ev) => { send({ t: 'emo', e }); ev.currentTarget.blur(); } })));

@@ -5,7 +5,7 @@ import { buildWorld } from './world.js';
 
 export { TEAM };
 const FONT = '"Segoe UI Black","Segoe UI",Roboto,system-ui,sans-serif', TAU = Math.PI * 2;
-const PARTS = 260, TRAIL = 16;
+const PARTS = 260, TRAIL = 22, MARKS = 150;
 const DEF = { skin: 0, hair: 0, hairColor: 0, face: 0, hat: 0 };
 
 export class Renderer {
@@ -14,28 +14,43 @@ export class Renderer {
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = T.PCFShadowMap;
     this.hudCv = hud; this.c = hud.getContext('2d');
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(48, 1, 0.1, 400); this.cam.position.set(0, 9, 18);
-    this.look = new T.Vector3(0, 1.2, 0); this.world = buildWorld(this.scene);
-    this.people = new Map(); this.quality = 1; this.slow = 0; this.lock = new URLSearchParams(location.search).has('net'); // ?net: luôn giữ nét cao
-    this.ball = makeBall(BALL_R); this.ball.visible = false; this.scene.add(this.ball); this.spin = new T.Vector3();
+    this.look = new T.Vector3(0, 1.2, 0); this.world = buildWorld(this.scene, this.gl);
+    this.people = new Map(); this.quality = 1; this.lite = false; this.slow = 0; this.lock = new URLSearchParams(location.search).has('net'); // ?net: luôn giữ nét cao
+    this.ball = new T.Group(); this.core = makeBall(BALL_R); this.ball.add(this.core); this.ball.glow = this.core.glow; this.ball.visible = false; this.scene.add(this.ball); // vỏ ngoài kéo dãn theo hướng bay, lõi xoay
+    this.spin = new T.Quaternion();
     const ground = (geo, color, opacity) => { const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; this.scene.add(m); return m; };
     this.under = ground(new T.CircleGeometry(0.3, 24), INK, 0.42); this.spot = ground(new T.RingGeometry(0.42, 0.54, 40), '#ffffff', 0.95);
     this.spotIn = ground(new T.CircleGeometry(0.42, 32), '#ffffff', 0.25); this.closing = ground(new T.RingGeometry(0.93, 1, 48), '#ffffff', 0.8);
     this.mine = ground(new T.RingGeometry(0.42, 0.5, 36), '#ffffff', 0.9);
     const inst = (geo, n) => { const m = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ transparent: true }), n); m.frustumCulled = false; m.count = 0; m.setColorAt(0, new T.Color()); this.scene.add(m); return m; };
-    this.partMesh = inst(new T.SphereGeometry(1, 7, 5), PARTS); this.trailMesh = inst(new T.SphereGeometry(1, 10, 8), TRAIL); this.trailMesh.material.opacity = 0.6; this.trailMesh.material.depthWrite = false;
+    this.partMesh = inst(new T.SphereGeometry(1, 6, 4), PARTS);
+    // vệt sau bóng: dải băng luôn quay mặt về camera
+    const rg = new T.BufferGeometry(), ri = []; for (let i = 0; i < TRAIL - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    rg.setAttribute('position', new T.BufferAttribute(new Float32Array(TRAIL * 6), 3)); rg.setAttribute('color', new T.BufferAttribute(new Float32Array(TRAIL * 8), 4)); rg.setIndex(ri);
+    this.ribbon = new T.Mesh(rg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); this.ribbon.frustumCulled = false; this.scene.add(this.ribbon);
+    // vòng chấn động, chớp sao
+    this.rings = Array.from({ length: 5 }, () => { const m = new T.Mesh(this.ringG ??= new T.RingGeometry(0.9, 1, 40), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); m.visible = false; m.life = 0; this.scene.add(m); return m; });
+    const star = new T.Shape(); for (let i = 0; i < 20; i++) { const a = (i / 20) * TAU, d = i % 2 ? 0.36 : i % 4 ? 0.75 : 1; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); }
+    this.star = new T.Mesh(new T.ShapeGeometry(star), new T.MeshBasicMaterial({ color: '#fff6c2', transparent: true, depthWrite: false, fog: false })); this.star.life = 0; this.star.visible = false; this.scene.add(this.star);
+    // dấu chân, vết lõm trên cát: nhân màu với nền nên không cần trong suốt
+    this.marks = []; this.markMesh = new T.InstancedMesh(new T.CircleGeometry(1, 12).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ blending: T.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthWrite: false, fog: false }), MARKS);
+    this.markMesh.frustumCulled = false; this.markMesh.count = 0; this.markMesh.setColorAt(0, new T.Color()); this.markMesh.renderOrder = -1; this.scene.add(this.markMesh);
+    this.blobs = inst(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2), 24); this.blobs.material.opacity = 0.3; this.blobs.material.depthWrite = false; this.blobs.setColorAt(0, new T.Color(INK)); // bóng tròn dưới chân khi tắt bóng đổ
+    this.lines = 0; this.punch = 0;
     this.parts = []; this.trail = []; this.emos = []; this.texts = []; this.shake = 0; this.cheer = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.touch = false;
-    this.m = new T.Matrix4(); this.v = new T.Vector3(); this.q = new T.Quaternion(); this.col = new T.Color();
+    this.m = new T.Matrix4(); this.v = new T.Vector3(); this.v2 = new T.Vector3(); this.v3 = new T.Vector3(); this.q2 = new T.Quaternion(); this.q = new T.Quaternion(); this.col = new T.Color();
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() {
     const w = innerWidth, h = innerHeight; if (!w || !h) return;
-    const cap = Math.sqrt((1920 * 1080) / (w * h)), d = Math.min(devicePixelRatio || 1, 2, cap);
+    const cap = Math.sqrt((1920 * 1080) / (w * h)) * (this.lite ? 0.7 : 1), d = Math.min(devicePixelRatio || 1, this.lite ? 1 : 2, cap);
     this.gl.setPixelRatio(d * this.quality); this.gl.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.fov = w / h > 1.5 ? 48 : w / h > 1 ? 56 : 74; this.cam.updateProjectionMatrix();
+    this.cam.aspect = w / h; this.fov = this.cam.fov = w / h > 1.5 ? 48 : w / h > 1 ? 56 : 74; this.cam.updateProjectionMatrix();
     this.u = Math.min(1.5, Math.max(0.52, Math.min(w / 1280, h / 720))); this.hw = w / this.u; this.hh = h / this.u; // đơn vị vẽ chữ
     const hd = Math.min(devicePixelRatio || 1, 2); this.hudCv.width = w * hd; this.hudCv.height = h * hd; this.hk = hd * this.u;
   }
+  setLite(on) { this.lite = on; this.quality = 1; this.slow = 0; this.world.sun.castShadow = !on; this.world.lite(on); for (const p of this.people.values()) p.line.visible = true; this.resize(); }
   // Máy yếu thì tự giảm độ nét, rồi tắt bóng đổ
   adapt(raw) {
     if (raw > 0.07 || document.hidden || this.lock) return;
@@ -53,29 +68,39 @@ export class Renderer {
       this.parts.push({ x: e.x, y: Math.max(0.05, e.y), z: e.z, vx: Math.cos(a) * k * v, vy: Math.abs(u) * v * (o.up ?? 1), vz: Math.sin(a) * k * v, r: (o.r ?? 0.07) * (0.5 + Math.random() * 0.8), col, life: o.life ?? 0.7, max: o.life ?? 0.7, g: o.g ?? 6 });
     }
   }
+  ring(e, size, col, life = 0.4, ground = false) { const r = this.rings.reduce((a, b) => (b.life < a.life ? b : a)); Object.assign(r, { life, max: life, size, ground, fresh: !ground }); r.position.set(e.x, ground ? 0.05 : e.y, e.z); r.material.color.set(col); if (ground) r.rotation.set(-Math.PI / 2, 0, 0); }
+  mark(x, z, sx, sz, yaw, dark, life) { this.marks.push({ x, z, sx, sz, yaw, dark, life, max: life }); if (this.marks.length > MARKS) this.marks.shift(); }
   fx(e, names) {
-    if (e.k === 'smash') { this.burst(e, 22, '#ffd34d', 7); this.burst(e, 12, '#ffffff', 5); this.shake = Math.max(this.shake, 0.12 + (e.v - SMASH_V) * 0.016); }
-    else if (e.k === 'block') { this.burst(e, 16, '#ffffff', 5); this.shake = Math.max(this.shake, 0.14); this.say('CHẮN!', e, '#fff'); }
+    if (e.k === 'net') this.world.netHit(e.z, 0.26);
+    if (e.k === 'smash') {
+      const p = Math.max(0, Math.min(1, (e.v - SMASH_V) / 9)); // 0: đập nhẹ, 1: đập hết sức
+      this.burst(e, 14 + Math.round(p * 16), '#ffd34d', 6 + p * 4); this.burst(e, 10, '#ffffff', 5 + p * 3); this.shake = Math.max(this.shake, 0.1 + p * 0.2);
+      this.ring(e, 0.9 + p * 0.7, '#ffffff', 0.3); if (p > 0.45) this.ring(e, 0.6 + p * 0.5, '#ffc83d', 0.36);
+      Object.assign(this.star, { life: 0.09 + p * 0.04, size: 0.7 + p * 0.6 }); this.star.position.set(e.x, e.y, e.z); this.star.turn = Math.random() * 6;
+      if (p > 0.45) { this.lines = 1; this.punch = p; this.say(`${Math.round(e.v * 3.6)} km/h`, e, p > 0.8 ? '#ff7a5c' : '#ffd34d'); }
+    }
+    else if (e.k === 'block') { this.ring(e, 1.5, '#ffffff', 0.35); this.burst(e, 16, '#ffffff', 5); this.shake = Math.max(this.shake, 0.14); this.say('CHẮN!', e, '#fff'); }
     else if (e.k === 'dig') { this.burst(e, 9, '#ffffff', 3.5); this.say('CỨU BÓNG!', e, '#fff'); }
-    else if (e.to) { this.burst(e, 9, '#8fe3c0', 3, { r: 0.06 }); this.say('CHUYỀN!', e, '#b8f5d8'); }
+    else if (e.to) { this.burst(e, 9, '#8fe3c0', 3, { r: 0.06 }); this.ring(e, 0.8, '#b8f5d8', 0.35); this.say('CHUYỀN!', e, '#b8f5d8'); }
     else if (e.k === 'bump' || e.k === 'pass' || e.k === 'serve') this.burst(e, 6, '#ffffff', 2.4, { r: 0.05 });
-    else if (e.k === 'dive') this.burst(e, 16, '#e6be7c', 3.2, { g: 11 });
-    else if (e.k === 'land') { this.burst(e, 7, '#e6be7c', 1.8, { g: 9, r: 0.05 }); this.squash(e.pid, 0.8); }
+    else if (e.k === 'dive') { this.burst(e, 22, '#e6be7c', 3.6, { g: 11 }); }
+    else if (e.k === 'land') { this.burst(e, 10, '#e6be7c', 2.2, { g: 9, r: 0.055 }); this.squash(e.pid, 0.8); this.mark(e.x, e.z, 0.26, 0.2, 0, 0.12, 5); }
     else if (e.k === 'jump') { this.burst(e, 6, '#e6be7c', 1.6, { g: 9, r: 0.05 }); this.squash(e.pid, 1.18); }
     else if (e.k === 'point') {
-      if (e.why !== 'touches') this.burst(e, 32, '#e6be7c', 5.5, { g: 13, up: 1.5, r: 0.09, life: 1 });
+      if (e.why !== 'touches') { const h = this.hot ?? 0; this.burst(e, 30 + Math.round(h * 40), '#e6be7c', 5 + h * 2.5, { g: 13, up: 1.6, r: 0.09, life: 1 }); this.ring(e, 1.6 + h * 1.6, '#fff1cf', 0.5, true); this.mark(e.x, e.z, 0.5 + h * 0.25, 0.42 + h * 0.2, 0, 0.18, 9); this.mark(e.x, e.z, 0.28, 0.24, 0, 0.15, 9); }
       this.shake = Math.max(this.shake, 0.12); this.cheer = 1.7;
       this.banner = { team: e.team, life: 1.7, sub: e.why === 'touches' ? 'Đối phương chạm quá 3 lần' : e.why === 'out' ? 'Bóng ra ngoài' : e.pid && names[e.pid] ? `${names[e.pid]} ghi điểm` : '' };
     } else if (e.k === 'over') { this.cheer = 9; for (let i = 0; i < 160; i++) this.parts.push({ x: (Math.random() - 0.5) * 18, y: 6 + Math.random() * 7, z: (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 1.5, vy: -1, vz: (Math.random() - 0.5) * 1.5, r: 0.09, col: [TEAM[e.team].main, '#ffffff', '#ffd34d', TEAM[e.team].light][i % 4], life: 6, max: 6, g: 0.7 }); }
   }
   say(t, e, col) { this.texts.push({ t, x: e.x, y: e.y + 0.6, z: e.z, col, life: 1 }); }
-  squash(id, v) { const p = this.people.get(id); if (p) p.st.sy = v; }
+  squash(id, v) { const p = this.people.get(id); if (p) { p.st.sy = v; if (v < 1) p.st.crouch = 1; } }
   emoji(id, e) { this.emos.push({ id, e, life: 1, dx: (Math.random() - 0.5) * 30 }); if (this.emos.length > 40) this.emos.shift(); }
-  reset() { this.trail = []; this.banner = null; }
+  reset() { this.trail = []; this.banner = null; this.marks = []; }
   person(id, look, team, seen) {
-    seen.add(id); const key = JSON.stringify([look, team]); let p = this.people.get(id);
+    const n = parseInt(String(id).slice(1), 10) || 0, num = team < 0 ? 0 : n % 100;
+    seen.add(id); const key = JSON.stringify([look, team, num]); let p = this.people.get(id);
     if (p && p.key !== key) { p.dispose(); p = null; }
-    if (!p) { p = new Character(look, team); this.people.set(id, p); this.scene.add(p.root); }
+    if (!p) { p = new Character(look, team, num, n); this.people.set(id, p); this.scene.add(p.root); }
     return p;
   }
   flash(mesh, on, x, z, y, scale = 1) { mesh.visible = on; if (on) { mesh.position.set(x, y, z); mesh.scale.setScalar(scale); } }
@@ -83,18 +108,19 @@ export class Renderer {
   // ---------- khung hình ----------
   frame(v, dt, now, raw = dt) {
     this.adapt(raw); const t = now / 1000, { s } = v, spots = {}, seen = new Set();
-    this.world.update(t); this.cheer = Math.max(0, this.cheer - dt);
+    this.world.update(t, dt); this.cheer = Math.max(0, this.cheer - dt);
     const crowd = v.crowd.slice(0, 16), gap = Math.min(1.25, 15 / Math.max(1, crowd.length));
     crowd.forEach((m, i) => {
       const p = this.person(m.id, m.look, -1, seen), side = i % 2 ? 1 : -1, x = side * (1.1 + Math.floor(i / 2) * gap); // chừa giữa cho cột lưới
       p.root.position.set(x, 0, -7.7 - (i % 2) * 0.25); p.root.scale.setScalar(0.92);
-      p.pose({ yaw: s ? Math.atan2(v.ball.x - x, v.ball.z + 7.7) * 0.8 : 0, cheer: this.cheer > 0, t: t + i * 0.37 }, dt);
-      spots[m.id] = { x, y: 1.75, z: -7.7, name: m.name, crowd: true };
+      p.pose({ yaw: s ? Math.atan2(v.ball.x - x, v.ball.z + 7.7) * 0.8 : 0, cheer: this.cheer > 0, clap: !!s && Math.sin(t * 0.5 + i * 2.4) > 0.72, t: t + i * 0.37 }, dt);
+      if (this.lite) p.line.visible = false;
+      spots[m.id] = { x, y: 1.95, z: -7.7, name: m.name, crowd: true };
     });
     if (s) this.match(v, dt, t, spots, seen);
     else for (const m of [this.ball, this.under, this.spot, this.spotIn, this.closing, this.mine]) m.visible = false;
     for (const [id, p] of this.people) if (!seen.has(id)) { p.dispose(); this.people.delete(id); }
-    this.fxFrame(dt); this.camera(v, dt, t); this.gl.render(this.scene, this.cam); this.hud(v, dt, spots);
+    this.camera(v, dt, t); this.fxFrame(v, dt); this.gl.render(this.scene, this.cam); this.hud(v, dt, spots);
   }
   match(v, dt, t, spots, seen) {
     const { s, me, looks, names, ball: b } = v, done = s.phase === 'point' || s.phase === 'over', winTeam = s.phase === 'over' ? s.winner : s.serveTeam;
@@ -103,13 +129,16 @@ export class Renderer {
       const ch = this.person(p.id, looks[p.id] ?? DEF, p.team, seen), speed = Math.hypot(p.vx, p.vz), win = done && p.team === winTeam, busy = p.charge > 0 || p.swing > 0;
       ch.root.position.set(p.x, p.y, p.z); ch.root.scale.setScalar(1.12);
       const face = p.dive || p.recover > 5 || (speed > 1 && !busy && p.y < 0.1) ? Math.atan2(p.fx, p.fz) : done ? (v.side ? 0 : -fwd(p.team) * Math.PI / 2) : Math.atan2(busy || p.y > 0.1 ? fwd(p.team) : b.x - p.x, busy || p.y > 0.1 ? 0 : b.z - p.z);
-      ch.pose({ yaw: face, speed, air: p.y > 0.05, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, set: p.arm > 0, dive: p.dive > 0 || p.recover > 7, cheer: win && speed < 1, sad: done && !win, t }, dt);
-      spots[p.id] = { x: p.x, y: p.y + 1.95, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
+      const dx = b.x - p.x, dz = b.z - p.z, serving = s.phase === 'serve' && p.id === s.servePid;
+      let turn = Math.atan2(dx, dz) - (ch.st.yaw ?? face); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      ch.pose({ yaw: face, speed, vy: p.y > 0.02 ? p.vy : 0, air: p.y > 0.05 && !p.dive, ready: s.phase === 'rally' || s.phase === 'serve', serve: serving, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, set: p.arm > 0,
+        dive: p.dive > 0 || p.recover > 9, kneel: p.recover > 0, cheer: win && speed < 1, sad: done && !win, t, eye: done ? null : [Math.max(-0.8, Math.min(0.8, turn)), Math.max(-0.6, Math.min(0.35, -Math.atan2(b.y - p.y - 1.4, Math.hypot(dx, dz) + 0.6)))] }, dt);
+      if (ch.stepped && p.y < 0.05) { const f = ch.st.yaw; this.mark(p.x + Math.cos(f) * 0.13 * ch.stepped, p.z - Math.sin(f) * 0.13 * ch.stepped, 0.085, 0.16, f, 0.15, 7); if (speed > 4.5) this.burst({ x: p.x, y: 0.05, z: p.z }, 2, '#e6be7c', 1.3, { g: 9, r: 0.045, life: 0.4 }); }
+      if (p.dive > 0 && p.y < 0.12) this.mark(p.x, p.z, 0.2, 0.42, Math.atan2(p.fx, p.fz), 0.05, 6);
+      spots[p.id] = { x: p.x, y: p.y + 2.2, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
       if (p.id === me) { this.flash(this.mine, true, p.x, p.z, 0.03); this.mine.material.color.set(TEAM[p.team].main); }
     }
     this.ball.visible = true; this.ball.position.set(b.x, b.y, b.z);
-    this.v.set(s.ball.vz, 0, -s.ball.vx); const sp = this.v.length();
-    if (sp > 0.2 && !s.freeze) this.ball.quaternion.premultiply(this.q.setFromAxisAngle(this.v.normalize(), sp * dt * 1.1));
     const mine = v.players.find((p) => p.id === me);
     this.ball.glow.visible = !!mine && s.phase === 'rally' && s.ball.ghost !== mine.team && inReach(mine, b);
     this.flash(this.under, true, b.x, b.z, 0.022, Math.max(0.55, 1.25 - b.y * 0.1));
@@ -120,17 +149,39 @@ export class Renderer {
       for (const m of [this.spot, this.spotIn, this.closing]) m.material.color.set(col);
     } else this.spot.visible = this.spotIn.visible = this.closing.visible = false;
     const vel = Math.hypot(s.ball.vx, s.ball.vy, s.ball.vz); this.hot = s.phase === 'rally' ? Math.max(0, Math.min(1, (vel - SMASH_V + 0.8) / 5)) : 0;
-    this.trail.push({ x: b.x, y: b.y, z: b.z, h: this.hot }); if (this.trail.length > TRAIL) this.trail.shift();
+    this.v.set(s.ball.vz, 0, -s.ball.vx); const sp = this.v.length();
+    if (sp > 0.2 && !s.freeze) this.spin.premultiply(this.q.setFromAxisAngle(this.v.normalize(), sp * dt * 1.1));
+    if (vel > 1) { this.v.set(s.ball.vx, s.ball.vy, s.ball.vz).divideScalar(vel); this.ball.quaternion.setFromUnitVectors(this.v2.set(0, 0, 1), this.v); for (const r of this.rings) if (r.fresh && r.life > 0) { r.quaternion.copy(this.ball.quaternion); r.fresh = false; } }
+    const pull = s.freeze ? -0.28 : this.hot * 0.42; this.ball.scale.set(1 - pull * 0.35, 1 - pull * 0.35, 1 + pull); // khựng lại thì bẹp, bay nhanh thì dài ra
+    this.core.quaternion.copy(this.q.copy(this.ball.quaternion).invert()).multiply(this.spin);
+    if (!s.freeze) { const l0 = this.trail.at(-1); if (l0 && Math.hypot(l0.x - b.x, l0.y - b.y, l0.z - b.z) > 3) this.trail = []; this.trail.push({ x: b.x, y: b.y, z: b.z, h: s.phase === 'rally' ? Math.max(0.12, this.hot) : 0 }); if (this.trail.length > TRAIL) this.trail.shift(); }
   }
-  fxFrame(dt) {
+  fxFrame(v, dt) {
     let n = 0;
     for (const p of this.parts) {
       p.life -= dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.03) { p.y = 0.03; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; }
       if (p.life > 0 && n < PARTS) { const r = p.r * Math.min(1, (p.life / p.max) * 2); this.partMesh.setMatrixAt(n, this.m.makeScale(r, r, r).setPosition(p.x, p.y, p.z)); this.partMesh.setColorAt(n++, this.col.set(p.col)); }
     }
     this.parts = this.parts.filter((p) => p.life > 0); this.partMesh.count = n; this.partMesh.instanceMatrix.needsUpdate = true; this.partMesh.instanceColor.needsUpdate = true;
-    n = 0; this.trail.forEach((q, i) => { if (q.h <= 0) return; const k = i / this.trail.length, r = BALL_R * k * (0.5 + 0.5 * q.h); this.trailMesh.setMatrixAt(n, this.m.makeScale(r, r, r).setPosition(q.x, q.y, q.z)); this.trailMesh.setColorAt(n++, this.col.set(k > 0.75 ? '#fff0a8' : k > 0.4 ? '#ffa62b' : '#f2622e')); });
-    this.trailMesh.count = n; this.trailMesh.instanceMatrix.needsUpdate = true; this.trailMesh.instanceColor.needsUpdate = true;
+    // vệt bóng
+    const N = this.trail.length, pos = this.ribbon.geometry.attributes.position, col = this.ribbon.geometry.attributes.color; this.ribbon.visible = !!v.s && N > 2;
+    if (this.ribbon.visible) {
+      for (let i = 0; i < TRAIL; i++) {
+        const p = this.trail[Math.min(i, N - 1)], q = this.trail[Math.min(i + 1, N - 1)], o = this.trail[Math.max(0, Math.min(i, N - 1) - 1)], k = Math.min(1, i / (N - 1)), w = BALL_R * 0.95 * k * (0.35 + 0.65 * p.h);
+        this.v.set(q.x - o.x, q.y - o.y, q.z - o.z); this.v2.copy(this.cam.position).sub(this.v3.set(p.x, p.y, p.z)); this.v.cross(this.v2).normalize().multiplyScalar(w);
+        pos.setXYZ(i * 2, p.x + this.v.x, p.y + this.v.y, p.z + this.v.z); pos.setXYZ(i * 2 + 1, p.x - this.v.x, p.y - this.v.y, p.z - this.v.z);
+        this.col.set(p.h < 0.2 ? '#ffffff' : k > 0.7 ? '#fff0a8' : k > 0.35 ? '#ffa62b' : '#f2622e'); const al = k * (0.18 + p.h * 0.75); col.setXYZW(i * 2, this.col.r, this.col.g, this.col.b, al); col.setXYZW(i * 2 + 1, this.col.r, this.col.g, this.col.b, al);
+      }
+      pos.needsUpdate = col.needsUpdate = true;
+    }
+    for (const r of this.rings) { if ((r.life -= dt) <= 0) { r.visible = false; continue; } const k = 1 - r.life / r.max; r.visible = true; r.scale.setScalar(0.25 + r.size * (1 - (1 - k) ** 3)); r.material.opacity = (1 - k) * 0.75; }
+    const st = this.star; st.life -= dt; st.visible = st.life > 0; if (st.visible) { st.quaternion.copy(this.cam.quaternion).multiply(this.q.setFromAxisAngle(this.v.set(0, 0, 1), st.turn)); st.scale.setScalar(st.size * Math.min(1, st.life * 14)); }
+    // dấu trên cát
+    n = 0; for (const m of this.marks) { m.life -= dt; if (m.life <= 0) continue; const d = 1 - m.dark * Math.min(1, m.life / 1.5); this.m.compose(this.v.set(m.x, 0.009, m.z), this.q.setFromAxisAngle(this.v2.set(0, 1, 0), m.yaw), this.v3.set(m.sx, 1, m.sz)); this.markMesh.setMatrixAt(n, this.m); this.markMesh.setColorAt(n++, this.col.setRGB(d, d * 0.985, d * 0.95)); }
+    this.marks = this.marks.filter((m) => m.life > 0); this.markMesh.count = n; if (n) { this.markMesh.instanceMatrix.needsUpdate = true; this.markMesh.instanceColor.needsUpdate = true; }
+    n = 0; if (!this.world.sun.castShadow) for (const p of this.people.values()) { if (n >= 24) break; const o = p.root.position, k = Math.max(0.5, 1 - o.y * 0.25); this.blobs.setMatrixAt(n, this.m.makeScale(0.42 * k, 1, 0.36 * k).setPosition(o.x, 0.014, o.z)); this.blobs.setColorAt(n++, this.col.set(INK)); }
+    this.blobs.count = n; if (n) { this.blobs.instanceMatrix.needsUpdate = true; this.blobs.instanceColor.needsUpdate = true; }
+    this.lines = Math.max(0, this.lines - dt * 3.2);
   }
   camera(v, dt, t) {
     const mine = v.s && v.players.find((p) => p.id === v.me); let to, at, rate = 5;
@@ -142,6 +193,7 @@ export class Renderer {
     const cut = this.view !== (mine ? 'p' + mine.team : v.s ? 's' : 'l'); this.view = mine ? 'p' + mine.team : v.s ? 's' : 'l';
     const k = cut ? 1 : 1 - Math.exp(-dt * rate);
     this.pos ??= new T.Vector3(); this.pos.lerp(this.v.set(...to), k); this.look.lerp(this.v.set(...at), k);
+    this.punch = this.punch > 0.01 ? this.punch * Math.exp(-dt * 7) : 0; const fov = this.fov * (1 - (this.calm ? 0 : this.punch * 0.07)); if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); } // zoom giật vào khi đập mạnh
     this.shake = this.shake > 0.005 ? this.shake * Math.exp(-dt * 8) : 0; const q = this.calm ? 0 : this.shake;
     this.cam.position.copy(this.pos).add(this.v.set((Math.random() - 0.5) * q, (Math.random() - 0.5) * q * 1.6, (Math.random() - 0.5) * q)); this.cam.lookAt(this.look); this.cam.updateMatrixWorld();
   }
@@ -153,9 +205,15 @@ export class Renderer {
   hud(v, dt, spots) {
     const { c } = this, { s, me, names, hold } = v, cx = this.hw / 2;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.hudCv.width, this.hudCv.height); c.setTransform(this.hk, 0, 0, this.hk, 0, 0);
+    if (this.lines > 0 && !this.calm && s) { // vạch tốc độ quanh màn hình
+      const R0 = Math.hypot(cx, this.hh / 2), my = this.hh / 2; c.fillStyle = `rgba(255,255,255,${this.lines * 0.55})`; c.beginPath();
+      for (let i = 0; i < 34; i++) { const a = (i / 34) * TAU + Math.sin(i * 7.7) * 0.07, w = 0.012 + (i % 3) * 0.008, d = R0 * (0.72 + 0.16 * Math.sin(i * 5.1) + (1 - this.lines) * 0.2); c.moveTo(cx + Math.cos(a) * d, my + Math.sin(a) * d); c.lineTo(cx + Math.cos(a - w) * R0 * 1.1, my + Math.sin(a - w) * R0 * 1.1); c.lineTo(cx + Math.cos(a + w) * R0 * 1.1, my + Math.sin(a + w) * R0 * 1.1); }
+      c.fill();
+    }
+    const used = []; // tên khán giả chồng lên nhau thì chỉ hiện một
     for (const [id, p] of Object.entries(spots)) {
       const q = this.at(p); p.sx = q.x; p.sy = q.y; if (!q.ok) continue;
-      if (p.crowd) this.tag(c, p.name, q.x, q.y, '#ffffffb8', INK, 13);
+      if (p.crowd) { c.font = '700 13px "Segoe UI",Roboto,sans-serif'; const h = c.measureText(p.name).width / 2 + 8; if (used.some((u) => Math.abs(u.x - q.x) < u.h + h && Math.abs(u.y - q.y) < 17)) continue; used.push({ x: q.x, y: q.y, h }); this.tag(c, p.name, q.x, q.y, '#ffffffb8', INK, 13); }
       else {
         this.tag(c, p.name, q.x, q.y, id === me ? TEAM[p.team].main : '#ffffffe0', id === me ? '#fff' : INK, 18);
         if (p.charge > 0.12) { c.fillStyle = INK; c.beginPath(); c.roundRect(q.x - 42, q.y + 12, 84, 14, 7); c.fill(); c.fillStyle = p.charge >= 1 ? '#ff4b3a' : '#ffd34d'; c.beginPath(); c.roundRect(q.x - 39, q.y + 15, 78 * p.charge, 8, 4); c.fill(); }
