@@ -1,7 +1,7 @@
 // Người chơi giả để test. Chạy tay: node tools/bot.js MÃPHÒNG [số bot] [cổng]
 import { WebSocket } from 'ws';
 import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { think } from './think.js';
 import { unpackState } from '../shared/pack.js';
 import { randomLook } from '../shared/look.js';
@@ -25,7 +25,7 @@ export function botClient({ port = 3000, code, name, delay = 0, auto = true, cre
   return c;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , code, n = 1, port = 3000] = process.argv;
   if (!code) { console.log('Cách dùng: node tools/bot.js MÃPHÒNG [số bot] [cổng]'); process.exit(1); }
   for (let i = 0; i < +n; i++) setTimeout(() => botClient({ code, port: +port, name: `Bot ${i + 1}` }), i * 150);

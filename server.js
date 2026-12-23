@@ -273,17 +273,3 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
     }));
   });
 }
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const local = process.argv.includes('--local');
-  const port = Number(process.env.PORT) || 3000;
-  try {
-    await startServer({ port, host: local ? '127.0.0.1' : '0.0.0.0' });
-    console.log(`\n  Bóng chuyền biển 3D đang chạy\n\n  Trên máy này:  http://localhost:${port}`);
-    if (!local) for (const ip of lanIPs()) console.log(`  Cho cả team:   http://${ip}:${port}`);
-    console.log('\n  Nhấn Ctrl+C để tắt.\n');
-  } catch (e) {
-    console.error(e.code === 'EADDRINUSE' ? `Cổng ${port} đang có chương trình khác dùng. Đặt biến PORT sang số khác rồi chạy lại.` : e);
-    process.exit(1);
-  }
-}

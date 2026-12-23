@@ -11,7 +11,7 @@ Game bóng chuyền 3D chơi qua trình duyệt, trên máy tính lẫn điện 
 Gói miễn phí ngủ sau 15 phút không ai chơi, người vào đầu tiên phải chờ khoảng 1 phút. Server ngủ hoặc cập nhật thì các phòng đang mở bị xóa. Mỗi người chơi hoặc xem tốn khoảng 8 KB/giây băng thông.
 
 ## Chạy trên máy
-Cần Node.js 20 trở lên: `npm install`, rồi `npm run local` và mở `http://localhost:3000`. Lệnh `npm start` cho cả mạng nội bộ vào được.
+Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhost:3000`. Lệnh `npm start` cho cả mạng nội bộ vào được.
 
 ## Phím
 | Máy tính | Điện thoại | Tác dụng |
@@ -29,7 +29,7 @@ Cần Node.js 20 trở lên: `npm install`, rồi `npm run local` và mở `http
 
 ## Code
 - `shared/sim.js`: luật và vật lý, dùng chung cho server và client. Tốc độ, độ khó chỉnh ở đầu file.
-- `server.js`: phòng, đội, khán giả, rớt mạng (giữ chỗ 20 giây).
+- `start.js`: khởi động. `server.js`: phòng, đội, khán giả, rớt mạng (giữ chỗ 20 giây).
 - `public/js/`: `world.js` cảnh, `models.js` nhân vật, `render.js` camera và hiệu ứng, `touch.js` cảm ứng, `main.js` mạng và giao diện.
 - `npm test`: chạy test. `node tools/bot.js MÃPHÒNG 3`: thêm bot để thử một mình.
 - `ban-2d/`: bản 2D cũ, chạy riêng được (`npm install` trong đó).
