@@ -56,7 +56,7 @@ test('dữ liệu bậy không làm sập server', async () => {
   for (const x of ['', '{', 'null', '[]', '1', '{"t":"i"}', '{"t":"join"}', '{"t":"join","code":{}}', '{"t":"create","name":{"a":1},"look":"x"}', '{"t":"seat","team":9}', '{"t":"target","v":-1}', '{"t":"i","s":"x","b":1e9}', '{"t":"i","s":1,"b":[{},null,1e99]}', '{"t":"emo","e":"<b>"}', '{"t":"ready","v":{}}']) ws.send(x);
   await sleep(150); assert.ok(out.some((m) => m.t === 'joined'));
   for (const u of ['/server.js', '/package.json', '/../server.js', '/%2e%2e/server.js']) assert.equal((await fetch(`http://127.0.0.1:${s.port}${u}`)).status, 404);
-  for (const u of ['/', '/style.css', '/js/main.js', '/js/render.js', '/js/audio.js', '/js/models.js', '/js/world.js', '/js/touch.js', '/shared/pack.js', '/lib/three.module.js', '/lib/three.core.js', '/healthz', '/shared/sim.js', '/shared/look.js']) assert.equal((await fetch(`http://127.0.0.1:${s.port}${u}`)).status, 200);
+  for (const u of ['/', '/style.css', '/js/main.js', '/js/render.js', '/js/audio.js', '/js/models.js', '/js/world.js', '/js/touch.js', '/js/human.js', '/js/body.js', '/js/sdf.js', '/shared/pack.js', '/lib/three.module.js', '/lib/three.core.js', '/healthz', '/shared/sim.js', '/shared/look.js']) assert.equal((await fetch(`http://127.0.0.1:${s.port}${u}`)).status, 200);
   await s.close();
 });
 

@@ -1,6 +1,9 @@
 // Nhân vật và bóng 3D, dựng hoàn toàn bằng code
 import * as T from '/lib/three.module.js';
 import { SKINS, HAIR_COLORS } from '/shared/look.js';
+import { Character } from './human.js';
+
+export { Character }; // nhân vật đang dùng trong game; muốn về kiểu hoạt hình thì dùng CartoonCharacter bên dưới
 
 export const INK = '#23304a';
 export const TEAM = [
@@ -114,7 +117,7 @@ function rigged(groups) {
 const onHead = (list) => list.map((g) => g.scale(HEAD_S, HEAD_S, HEAD_S).translate(0, HEAD_Y, 0));
 const mixN = (a, b, k) => a + (b - a) * k, lim = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export class Character {
+export class CartoonCharacter {
   constructor(look, team, num = 0, variant = 0) {
     const skin = SKINS[look.skin], tm = TEAM[team] ?? TOPS[variant % TOPS.length];
     this.key = JSON.stringify([look, team, num]); this.look = look; this.variant = variant; this.stepped = 0;

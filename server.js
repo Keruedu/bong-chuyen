@@ -19,6 +19,7 @@ const FILES = new Map([
   ['/', 'public/index.html'], ['/style.css', 'public/style.css'],
   ['/js/main.js', 'public/js/main.js'], ['/js/render.js', 'public/js/render.js'], ['/js/audio.js', 'public/js/audio.js'],
   ['/js/models.js', 'public/js/models.js'], ['/js/world.js', 'public/js/world.js'], ['/js/touch.js', 'public/js/touch.js'],
+  ['/js/human.js', 'public/js/human.js'], ['/js/body.js', 'public/js/body.js'], ['/js/sdf.js', 'public/js/sdf.js'],
   ['/shared/sim.js', 'shared/sim.js'], ['/shared/look.js', 'shared/look.js'], ['/shared/pack.js', 'shared/pack.js'],
   ['/lib/three.module.js', 'node_modules/three/build/three.module.js'], ['/lib/three.core.js', 'node_modules/three/build/three.core.js'],
 ]);

@@ -41,6 +41,6 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 - `shared/sim.js`: luật và vật lý, dùng chung cho server và client. Tốc độ, độ khó chỉnh ở đầu file.
 - `shared/think.js`: bộ não của máy, chỉnh độ khó ở đầu file.
 - `start.js`: khởi động. `server.js`: phòng, đội, khán giả, rớt mạng (giữ chỗ 20 giây).
-- `public/js/`: `world.js` cảnh, `models.js` nhân vật, `render.js` camera và hiệu ứng, `touch.js` cảm ứng, `main.js` mạng và giao diện.
+- `public/js/`: `world.js` cảnh, `human.js` nhân vật dáng người thật (`body.js` hình dáng cơ thể, `sdf.js` nặn khối), `models.js` bóng và nhân vật hoạt hình cũ, `render.js` camera và hiệu ứng, `touch.js` cảm ứng, `main.js` mạng và giao diện.
 - `npm test`: chạy test. `node tools/bot.js MÃPHÒNG 3`: cho bot vào phòng qua mạng để thử server.
 - `ban-2d/`: bản 2D cũ, chạy riêng được (`npm install` trong đó).
