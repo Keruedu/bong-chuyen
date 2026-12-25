@@ -68,6 +68,20 @@ test('đập: vào sân, gồng lâu mạnh hơn, trái/phải đúng hướng',
   assert.ok(smash(20, IN.L).l.z < -2 && smash(20, IN.R).l.z > 2); assert.ok(smash(20, IN.B).l.x < 2.5, 'bỏ nhỏ phải rơi gần lưới');
 });
 
+test('chạy đà: chạy về phía lưới rồi nhảy thì bật cao hơn và đập mạnh hơn; đứng yên, chạy lùi hay chạy ngang thì không', () => {
+  for (const team of [0, 1]) {
+    const jump = (dir, n) => {
+      const s = rally(), p = s.players[team], id = p.id, f = fwd(team); Object.assign(p, { x: -f * 5.5, z: 0 }); Object.assign(s.ball, { x: -f * 7, z: 3.5, y: 60, vx: 0, vy: 0, vz: 0, lastTeam: team, lastPid: 'z', touches: 1 });
+      run(s, { [id]: dir }, n); run(s, { [id]: dir | IN.JUMP }, 2); const lead = p.lead; let top = 0; while (p.y > 0) { step(s, { [id]: 0 }); top = Math.max(top, p.y); } return { lead, top };
+    };
+    const still = jump(0, 40), full = jump(IN.F, 32), half = jump(IN.F, 14);
+    assert.equal(still.lead, 0); assert.equal(jump(IN.B, 32).lead, 0); assert.equal(jump(IN.L, 20).lead, 0);
+    assert.equal(full.lead, 1); assert.ok(half.lead > 0.1 && half.lead < 0.7, String(half.lead)); assert.ok(full.top > still.top + 0.15 && full.top < still.top + 0.4, `${still.top} -> ${full.top}`);
+    const hit = (lead, bits, hold) => { const s = rally(), p = s.players[team], f = fwd(team); Object.assign(p, { x: -f * 1.6, z: 0, y: 1.2 + lead * 0.25, vy: 0, charge: hold, prev: IN.HIT, lead }); Object.assign(s.ball, { x: -f * 1.3, z: 0, y: 3.2 + lead * 0.25, vx: 0, vy: 0, vz: 0, lastTeam: team, lastPid: 'z', touches: 1 }); const e = step(s, { [p.id]: bits }).find((q) => q.k === 'smash'); return { v: e?.v, l: landing(s.ball) }; };
+    assert.ok(hit(1, 0, 35).v > hit(0, 0, 35).v + 3); for (const bits of [0, IN.L, IN.R, IN.F, IN.F | IN.L, IN.DIVE]) for (const hold of [2, 20, 35]) assert.ok(hit(1, bits, hold).l.in, JSON.stringify({ team, bits, hold }));
+  }
+});
+
 test('lượt chạm thứ ba luôn đưa bóng qua lưới', () => {
   const s = rally(2, 1), p = s.players[0]; Object.assign(p, { x: -5, z: 1, charge: 10, prev: IN.HIT });
   Object.assign(s.ball, { x: -5, z: 1, y: 1.4, vx: 0, vy: 0, vz: 0, lastTeam: 0, lastPid: 'a1', touches: 2 });
@@ -134,6 +148,20 @@ test('nút chuyền: bóng tới chỗ đồng đội, cả hai đội; bấm s�
     const ev = tap ? run(s, { [p.id]: IN.SET }, 1) : []; run(s, tap ? {} : { [p.id]: IN.SET }, 14, ev);
     const e = ev.find((q) => q.k === 'pass'), l = landing(s.ball); assert.equal(e?.to, m.id); assert.equal(s.ball.touches, 1);
     assert.ok(Math.abs(l.z - mz) < 0.3 && Math.abs(-f * l.x - Math.min(3.4, mx)) < 0.3 && l.in, JSON.stringify({ team, mx, mz, l }));
+  }
+});
+
+test('nhảy gần lưới + nút chuyền là bỏ nhỏ: qua lưới, rơi sát lưới, trái/phải đúng hướng; đứng đất hay ở xa thì vẫn là chuyền', () => {
+  const go = (team, o, bits, touches = 1) => {
+    const s = rally(2, 2), f = fwd(team), p = s.players.find((q) => q.team === team), mate = s.players.find((q) => q.team === team && q.id !== p.id); for (const q of s.players) if (q !== p) Object.assign(q, { x: fwd(q.team) * -6, z: 3 });
+    Object.assign(p, { x: -f * o.x, z: 0, y: o.y, vy: 0, charge: o.charge ?? 0, prev: o.charge ? IN.HIT : 0 }); Object.assign(s.ball, { x: -f * (o.x - 0.3), z: 0, y: o.y + 2, vx: 0, vy: -1, vz: 0, lastTeam: team, lastPid: mate.id, touches, side: team, ghost: -1 });
+    let e; for (let i = 0; i < 14 && !e; i++) e = step(s, { [p.id]: bits }).find((q) => q.k === 'pass'); return { e, l: landing(s.ball), f };
+  };
+  for (const team of [0, 1]) {
+    for (const x of [0.8, 1.6, 2.8]) for (const [dir, want] of [[0, 0], [IN.L, -1], [IN.R, 1]]) for (const touches of [1, 2]) for (const charge of [0, 20]) {
+      const { e, l, f } = go(team, { x, y: 0.9, charge }, IN.SET | dir, touches); assert.ok(e?.tip, JSON.stringify({ team, x, dir })); assert.ok(l.in && l.x * f > 0.5 && l.x * f < 2.6, JSON.stringify({ team, x, l })); if (want) assert.equal(Math.sign(l.z * f), want);
+    }
+    for (const o of [{ x: 2, y: 0 }, { x: 5.5, y: 0.9 }]) { const { e, l, f } = go(team, o, IN.SET); assert.ok(e?.to && !e.tip); assert.ok(l.x * f < 0, 'bóng ở lại sân mình cho đồng đội'); }
   }
 });
 

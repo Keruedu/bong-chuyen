@@ -9,6 +9,7 @@ export const IN_MASK = 255, CHARGE_MAX = 36, MAX_TOUCHES = 3, SMASH_V = 11.5;
 
 const BALL_G = 12.5, PLAYER_G = 23, SPEED = 6.2, JUMP = 7.8;
 const RUN = 0.65, BRAKE = 0.8, TURN = 0.95; // lực chân mỗi nhịp (m/s): lấy đà, hãm lại, đổi hướng
+const RUN_UP = 22, LEAD_JUMP = 0.7, LEAD_HIT = 4.5; // lấy đà: số nhịp chạy về phía lưới để đủ đà, bật cao thêm và đập nhanh thêm bao nhiêu (m/s)
 const FREE_X = 2.6, FREE_Z = 2.2; // khoảng chạy ngoài vạch
 const QUICK = Math.sqrt(9.8 / BALL_G); // bóng nặng hơn thì bay nhanh hơn, độ cao giữ nguyên
 const SERVE_TICKS = 8 * TICK, POINT_TICKS = 110;
@@ -21,7 +22,7 @@ const inCourt = (x, z) => Math.abs(x) <= LEN + BALL_R * 0.6 && Math.abs(z) <= WI
 export function newPlayer(id, team) {
   return {
     id, team, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fx: fwd(team), fz: 0, prev: 0,
-    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0, arm: 0, foot: 0,
+    charge: 0, swing: 0, pow: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, points: 0, smashes: 0, saves: 0, arm: 0, foot: 0, run: 0, lead: 0, // run: đà đang tích, lead: đà mang theo lúc nhảy (0..1)
   };
 }
 
@@ -46,7 +47,7 @@ export function setupServe(s) {
     ps.forEach((p, i) => {
       let depth = 5.2, side = ps.length === 1 ? 0 : i === 0 ? -1.9 : 1.9;
       if (t === s.serveTeam) { depth = p.id === s.servePid ? LEN + 0.5 : 2.6; side = 0; }
-      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0, foot: 0 });
+      Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0, foot: 0, run: 0, lead: 0 });
     });
   }
   Object.assign(s.ball, { vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: s.serveTeam });
@@ -113,6 +114,7 @@ function movePlayer(s, p, bits, ev) {
     p.dive = 17; p.vy = 1.6; p.charge = 0; p.swing = 0; p.arm = 0;
     ev.push({ k: 'dive', tick: s.tick, pid: p.id, x: p.x, y: 0.2, z: p.z });
   }
+  if (grounded) { const v = p.vx * fwd(p.team); p.lead = 0; p.run = !serving && !p.dive && !p.recover && v > 2.5 && Math.hypot(v, p.vz) > 3.5 ? Math.min(RUN_UP, p.run + 1) : Math.max(0, p.run - 3); }
   if (p.dive > 0) {
     p.vx = p.fx * 10.5; p.vz = p.fz * 10.5;
     if (--p.dive === 0) p.recover = 20;
@@ -126,8 +128,8 @@ function movePlayer(s, p, bits, ev) {
     if (!grounded && gap < 1.7 && gap > 0.5 && !p.charge && !(bits & IN.B) && s.phase === 'rally' && b.lastTeam === 1 - p.team && b.x * f > 0) p.vx = f * Math.max(p.vx * f, Math.min(3, (gap - 0.5) * 10));
     if (h.any) { p.fx = h.x; p.fz = h.z; }
     if (p.jb > 0 && grounded) {
-      p.vy = JUMP; p.jb = 0; if (aiming) p.vx = fwd(p.team) * 3.2; // nhảy phát thì tự lấy đà tới
-      ev.push({ k: 'jump', tick: s.tick, pid: p.id, x: p.x, y: 0.1, z: p.z });
+      p.lead = p.run / RUN_UP; p.run = 0; p.vy = JUMP + LEAD_JUMP * p.lead; p.jb = 0; if (aiming) p.vx = fwd(p.team) * 3.2; // nhảy phát thì tự lấy đà tới
+      ev.push({ k: 'jump', tick: s.tick, pid: p.id, x: p.x, y: 0.1, z: p.z, lead: p.lead });
     }
     if (aiming) p.charge = Math.max(1, Math.round(CHARGE_MAX * (1 - Math.abs(1 - (s.aimT / SERVE_UP) % 2))));
     else if (bits & IN.HIT && p.swingCd === 0) p.charge = Math.min(CHARGE_MAX, p.charge + 1);
@@ -248,7 +250,10 @@ function contact(s, p, ev) {
     ? Math.hypot(dx - p.fx * 0.6, dz - p.fz * 0.6) < 1.15 && dy < 1.25
     : Math.hypot(dx, dz) < 0.7 && dy < 1.95;
 
-  if (p.arm > 0 && !diving && ((p.touchCd === 0 && mayTouch(s, p)) || (since < 9 && b.lastPid === p.id)) && inReach(p, b)) return reaching(p, b, p.arm, b.y - p.y < 1.4 ? 0.4 : 0.25, 0.85, 1.95) ? undefined : setBall(s, p, ev);
+  if (p.arm > 0 && !diving && ((p.touchCd === 0 && mayTouch(s, p)) || (since < 9 && b.lastPid === p.id)) && inReach(p, b)) {
+    const tip = air && Math.abs(p.x) < 4; // đang nhảy gần lưới thì nút chuyền thành bỏ nhỏ
+    return (tip ? reaching(p, b, p.arm, 0.25, 1.75, 2.2) : reaching(p, b, p.arm, b.y - p.y < 1.4 ? 0.4 : 0.25, 0.85, 1.95)) ? undefined : setBall(s, p, ev, tip);
+  }
   if (body && p.charge > 0) startSwing(s, p, ev); // đang gồng mà bóng tới thì tự đánh
   if (p.swing > 0 && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return (air ? reaching(p, b, p.swing, 0.25, 1.75, 2.2) : reaching(p, b, p.swing, 0.4, 0.8, 1.5)) ? undefined : strike(s, p, air, ev);
   if (p.touchCd > 0) return;
@@ -279,11 +284,12 @@ function contact(s, p, ev) {
 }
 
 // Nút Chuyền: đưa bóng bổng tới đồng đội, kéo vào vùng đập được gần lưới. Không có đồng đội thì tự tung cho mình.
-function setBall(s, p, ev) {
+function setBall(s, p, ev, tip) {
   const b = s.ball, f = fwd(p.team), mate = s.players.find((q) => q.team === p.team && q.id !== p.id);
   p.arm = 0; p.charge = 0; p.swing = 0; p.swingCd = 20; p.touchCd = 12;
   if (!countTouch(s, p, ev)) return;
   const e = { k: 'pass', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z };
+  if (tip) { tipOver(b, p); return ev.push({ ...e, tip: 1 }); }
   if (b.touches >= MAX_TOUCHES) launchTo(b, f * 6.3, Math.sign(heading(p, p.prev).z) * 2.9, 1.6); // hết lượt thì đưa qua lưới
   else if (mate) {
     const depth = -f * (mate.x + mate.vx * 0.5);
@@ -292,6 +298,9 @@ function setBall(s, p, ev) {
   } else launchTo(b, -f * 1.6, clamp(b.z, -3, 3), 1.75);
   ev.push(e);
 }
+
+// Bỏ nhỏ: chạm nhẹ cho bóng rơi ngay sau lưới, trái/phải chọn góc
+function tipOver(b, p) { const side = Math.sign(heading(p, p.prev).z); launchTo(b, fwd(p.team) * 1.5, side ? side * 2.6 : b.z * 0.7, 0.9); }
 
 function strike(s, p, air, ev) {
   const b = s.ball, f = fwd(p.team), foe = 1 - p.team, c = p.pow, bits = p.prev;
@@ -306,8 +315,8 @@ function strike(s, p, air, ev) {
     else launchTo(b, -f * 1.5, side ? side * 2.5 : clamp(b.z * 0.5, -1.6, 1.6), 1.65 + 0.2 * c); // chuyền lên sát lưới
     return done('pass');
   }
-  if (B && !F) { launchTo(b, f * 1.5, side ? side * 2.6 : b.z * 0.7, 0.9); return done('pass'); } // bỏ nhỏ
-  smashTo(b, foe, bits & IN.DIVE ? 2.8 : F ? 8.1 : 5.6, side ? side * 3.3 : clamp(b.z * 0.6, -2, 2), 13.5 + 8.5 * c);
+  if (B && !F) { tipOver(b, p); return done('pass', { tip: 1 }); }
+  smashTo(b, foe, bits & IN.DIVE ? 2.8 : F ? 8.1 : 5.6, side ? side * 3.3 : clamp(b.z * 0.6, -2, 2), 13.5 + 8.5 * c + LEAD_HIT * p.lead);
   const v = Math.hypot(b.vx, b.vy, b.vz);
   if (v > SMASH_V) { p.smashes++; s.freeze = 3 + Math.round(4 * c); return done('smash', { v: Math.round(v * 10) / 10 }); }
   done('pass');

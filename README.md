@@ -30,7 +30,9 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 
 - Chạy tới vòng tròn trên cát. Bóng viền vàng là đánh được.
 - Đánh dưới đất: không giữ hướng là hất lên sát lưới, giữ tới là đưa qua lưới. Lượt chạm thứ ba luôn tự qua lưới.
-- Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
+- Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, V để cắm gần lưới.
+- Đang nhảy gần lưới mà bấm nút chuyền là bỏ nhỏ: bóng rơi ngay sau lưới, trái/phải chọn góc. Giữ lùi rồi đánh cũng được.
+- Chạy đà: chạy về phía lưới khoảng 2 m rồi nhảy thì bật cao hơn, đập mạnh hơn. Chạy ngang, chạy lùi thì không có đà.
 - Nhảy sát lưới lúc đối phương đập là chắn bóng.
 - Đội 2 người: một người chạm 2 lần liền là mất điểm. Chắn bóng không tính, chơi một mình thì được miễn.
 - Phát bóng: giữ nút đánh, dùng phím hướng dời vòng tròn tới chỗ muốn bóng rơi, canh thanh lực rồi thả. Vòng to dần theo lực, bóng rơi ngẫu nhiên trong vòng đó. Vòng xanh là chắc, đỏ là dễ ra ngoài hoặc rúc lưới. Nhấn nhảy lúc đang gồng để nhảy phát, mạnh hơn mà cũng dễ hụt hơn.

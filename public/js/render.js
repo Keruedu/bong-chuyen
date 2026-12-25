@@ -137,7 +137,7 @@ export class Renderer {
     else if (e.k === 'bump' || e.k === 'pass' || e.k === 'serve') { this.spark(e, 9, 2.6); this.ring(e, 0.65, '#' + this.dye.getHexString(), 0.3); }
     else if (e.k === 'dive') { this.burst(e, 22, '#e6be7c', 3.6, { g: 11 }); }
     else if (e.k === 'land') { this.burst(e, 10, '#e6be7c', 2.2, { g: 9, r: 0.055 }); this.squash(e.pid, 0.8); this.mark(e.x, e.z, 0.26, 0.2, 0, 0.12, 5); }
-    else if (e.k === 'jump') { this.burst(e, 6, '#e6be7c', 1.6, { g: 9, r: 0.05 }); this.squash(e.pid, 1.18); }
+    else if (e.k === 'jump') { const k = e.lead ?? 0; this.burst(e, 6 + Math.round(k * 16), '#e6be7c', 1.6 + k * 1.8, { g: 9, r: 0.05 + k * 0.03 }); if (k > 0.6) this.ring(e, 0.9, '#fff1cf', 0.35, true); this.squash(e.pid, 1.18 + k * 0.1); } // có đà thì cát tung nhiều hơn
     else if (e.k === 'point') {
       if (e.why === 'ground' || e.why === 'out' || e.why === 'net') { const h = this.hot ?? 0; this.burst(e, 30 + Math.round(h * 40), '#e6be7c', 5 + h * 2.5, { g: 13, up: 1.6, r: 0.09, life: 1 }); this.ring(e, 1.6 + h * 1.6, '#fff1cf', 0.5, true); this.mark(e.x, e.z, 0.5 + h * 0.25, 0.42 + h * 0.2, 0, 0.18, 9); this.mark(e.x, e.z, 0.28, 0.24, 0, 0.15, 9); this.spark(e, 14 + Math.round(h * 18), 2.2 + h * 2, { up: 3.4 + h * 1.6, g: 5, life: 1.1 }); }
       this.shake = Math.max(this.shake, 0.12); this.cheer = 1.7;
@@ -189,7 +189,7 @@ export class Renderer {
       ch.pose({ yaw: face, speed, vy: p.y > 0.02 ? p.vy : 0, air: p.y > 0.05 && !p.dive, ready: s.phase === 'rally' || s.phase === 'serve', serve: serving, charge: p.charge / CHARGE_MAX, swing: p.y > 0.15 ? (p.swing > 0 && p.swing <= 4) || (!p.swing && p.swingCd > 11 && p.swingCd <= 18) : p.swing > 0 || p.swingCd > 11, up: p.y > 0.15 && (p.swing > 4 || (!p.swing && p.swingCd > 18)), set: p.arm > 0 && (b.y - p.y > 1.4 || Math.hypot(dx, dz) > 1.6), low: b.y - p.y < 1.4, // bóng thấp thì đỡ bằng cẳng tay
         block: p.y > 0.1 && !p.dive && !busy && s.phase === 'rally' && Math.abs(p.x) < 1.8 && (b.lastTeam !== p.team || s.tick - b.lastTick < 14),
         dive: p.dive > 0 || p.recover > 9, kneel: p.recover > 0, cheer: win && speed < 1, sad: done && !win, t, eye: done ? null : [Math.max(-0.8, Math.min(0.8, turn)), Math.max(-0.6, Math.min(0.35, -Math.atan2(b.y - p.y - 1.4, Math.hypot(dx, dz) + 0.6)))] }, dt);
-      if (ch.stepped && p.y < 0.05) { const f = ch.st.yaw; this.mark(p.x + Math.cos(f) * 0.13 * ch.stepped, p.z - Math.sin(f) * 0.13 * ch.stepped, 0.085, 0.16, f, 0.15, 7); if (speed > 4.5) this.burst({ x: p.x, y: 0.05, z: p.z }, 2, '#e6be7c', 1.3, { g: 9, r: 0.045, life: 0.4 }); }
+      if (ch.stepped && p.y < 0.05) { const f = ch.st.yaw; this.mark(p.x + Math.cos(f) * 0.13 * ch.stepped, p.z - Math.sin(f) * 0.13 * ch.stepped, 0.085, 0.16, f, 0.15, 7); if (speed > 4.5) this.burst({ x: p.x, y: 0.05, z: p.z }, 2 + Math.round((p.run ?? 0) / 5), '#e6be7c', 1.3 + (p.run ?? 0) * 0.04, { g: 9, r: 0.045, life: 0.4 }); }
       if (p.dive > 0 && p.y < 0.12 && Math.hypot(p.x - (ch.slideX ?? 99), p.z - (ch.slideZ ?? 99)) > 0.08) { ch.slideX = p.x; ch.slideZ = p.z; this.mark(p.x, p.z, 0.2, 0.42, Math.atan2(p.fx, p.fz), 0.05, 6); }
       spots[p.id] = { x: p.x, y: p.y + 2.1, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
       if (p.id === me) { this.flash(this.mine, true, p.x, p.z, 0.03); this.mine.material.color.set(TEAM[p.team].main); }
@@ -209,7 +209,7 @@ export class Renderer {
     this.auras.count = na; if (na) { this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true; }
     const mine = v.players.find((p) => p.id === me);
     this.ball.glow.visible = !!mine && s.phase === 'rally' && s.ball.ghost !== mine.team && mayTouch(s, mine) && inReach(mine, b);
-    this.leave = !!mine && s.phase === 'rally' && !mayTouch(s, mine) && b.x * fwd(mine.team) < 0 && s.ball.vy < 0 && Math.hypot(b.x - mine.x, b.z - mine.z) < 1.8; // bóng rơi về phía mình mà mình vừa chạm xong
+    this.leave = !!mine && s.phase === 'rally' && !mayTouch(s, mine) && b.x * fwd(mine.team) < 0 && s.ball.vy < 0 && Math.hypot(b.x - mine.x, b.z - mine.z) < 1.8 && landing(s.ball).x * fwd(mine.team) < 0; // bóng rơi về phía mình mà mình vừa chạm xong
     this.flash(this.under, true, b.x, b.z, 0.022, Math.max(0.55, 1.25 - b.y * 0.1));
     for (const m of this.aims) m.visible = false;
     const l = s.phase === 'rally' ? landing(s.ball) : null; // tính từ bóng thật, không phải bóng đã làm mượt để vẽ, nên vòng đứng yên

@@ -3,11 +3,14 @@ import { IN, CHARGE_MAX, fwd, landing, inReach, mayTouch } from './sim.js';
 
 // err: đoán điểm rơi lệch (m), react: số nhịp phản xạ [ít nhất, thêm ngẫu nhiên], leap: tỉ lệ dám nhảy đập,
 // smart: tỉ lệ đập vào chỗ trống, và biết tính lúc nào phải lao mới kịp
+// awe: bóng đập nhanh hơn 17 m/s thì mỗi m/s phản xạ chậm thêm mấy nhịp
+// tip: tỉ lệ bỏ nhỏ thay vì đập, fooled: đối phương bỏ nhỏ thì khựng thêm mấy nhịp
+// lead: tỉ lệ chịu lùi lại lấy đà trước khi đập
 // serve: phát bóng [sâu ít nhất, sâu nhất, lệch ngang nhiều nhất, lực ít nhất, lực nhiều nhất]
 export const LEVELS = [
-  { err: 2.7, react: [20, 24], leap: 0.35, dive: false, serve: [4, 6.5, 1.5, 0.2, 0.5] },
-  { err: 1.7, react: [10, 16], leap: 1, dive: true, serve: [4, 7.8, 3, 0.3, 0.75] },
-  { err: 1.5, react: [9, 14], leap: 1, dive: true, smart: 0.6, serve: [5, 8, 3.2, 0.45, 0.85] },
+  { err: 2.7, react: [20, 24], awe: 1, fooled: 10, leap: 0.35, dive: false, serve: [4, 6.5, 1.5, 0.2, 0.5] },
+  { err: 1.7, react: [10, 16], awe: 2.2, tip: 0.1, fooled: 6, leap: 1, dive: true, lead: 0.5, serve: [4, 7.8, 3, 0.3, 0.75] },
+  { err: 1.5, react: [9, 14], awe: 1.4, tip: 0.18, fooled: 15, leap: 1, dive: true, smart: 0.6, lead: 1, serve: [5, 8, 3.2, 0.45, 0.85] },
 ];
 
 // Hướng đập xa đối thủ nhất
@@ -35,9 +38,9 @@ export function think(s, id, mem = {}, level = 1) {
   mem.go = undefined;
   if (s.phase !== 'rally') return 0;
   // Như người thật: mỗi cú đánh cần chút thời gian phản xạ và đoán điểm rơi hơi lệch
-  if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.react = lv.react[0] + Math.random() * lv.react[1]; mem.leap = Math.random() < lv.leap; }
+  if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.fast = b.lastTeam === p.team ? 0 : Math.max(0, Math.hypot(b.vx, b.vy, b.vz) - 17); mem.react = lv.react[0] + Math.random() * lv.react[1] + mem.fast * lv.awe; mem.tip = Math.random() < (lv.tip ?? 0); const t = landing(b); if (b.lastTeam !== p.team && Math.abs(t.x) < 2.3 && s.rally > 0) mem.react += lv.fooled; mem.leap = Math.random() < lv.leap; mem.lead = Math.random() < (lv.lead ?? 0); }
   if (b.lastTeam !== p.team && s.tick - b.lastTick < mem.react) return p.prev & ~(IN.HIT | IN.DIVE | IN.JUMP | IN.SET);
-  const l = landing(b), at = { x: l.x, z: l.z }, blur = Math.min(1, l.t / 50); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
+  const l = landing(b), at = { x: l.x, z: l.z }, blur = Math.min(1, l.t / 50 + (mem.fast ?? 0) * 0.05); l.x += mem.err[0] * blur; l.z += mem.err[1] * blur;
   const mine = l.x * f < 0, mates = s.players.filter((q) => q.team === p.team);
   const go = (x, z, eps = 0.25) => {
     const dx = (x - p.x) * f, dz = (z - p.z) * f;
@@ -57,8 +60,9 @@ export function think(s, id, mem = {}, level = 1) {
   mem.aim ??= [0, IN.L, IN.R][Math.floor(Math.random() * 3)] | (Math.random() < 0.4 ? IN.F : 0);
   if (attack) {
     const T = l.t / 60;
+    if (air && mem.tip) return inReach(p, b) && p.vy < 3 ? IN.SET | (mem.aim & (IN.L | IN.R)) : 0;
     if (air) return inReach(p, b) && p.vy < 3 ? mem.aim : IN.HIT; // thả phím = đánh
-    let bits = go(l.x - f * 0.25, l.z);
+    let bits = go(l.x - f * (mem.lead && T > 1.15 ? 2.6 : 0.25), l.z);
     if (T < 1.1) bits |= IN.HIT;
     if (T < 0.9 && T > 0.28 && Math.hypot(p.x - l.x, p.z - l.z) < 1.4) bits |= IN.JUMP;
     return bits;
