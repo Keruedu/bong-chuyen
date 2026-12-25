@@ -135,7 +135,7 @@ export function buildWorld(scene, gl) {
   // cột lưới
   const N = [part(box, '#ffffff', [0, NET_H, 0], [0.05, 0.11, NET_W * 2]), part(box, '#ffffff', [0, 0.95, 0], [0.04, 0.06, NET_W * 2])];
   for (const s of [-1, 1]) {
-    N.push(part(cyl, '#fffaf0', [0, 1.2, s * 4.55], [0.08, 2.4, 0.08]), part(cyl, '#ef5b4c', [0, 0.85, s * 4.55], [0.17, 1.5, 0.17]), part(cyl, '#ffffff', [0, 0.85, s * 4.55], [0.176, 0.22, 0.176]), part(sph, '#ffc83d', [0, 2.45, s * 4.55], 0.13));
+    N.push(part(cyl, '#fffaf0', [0, (NET_H + 0.2) / 2, s * 4.55], [0.08, NET_H + 0.2, 0.08]), part(cyl, '#ef5b4c', [0, 0.85, s * 4.55], [0.17, 1.5, 0.17]), part(cyl, '#ffffff', [0, 0.85, s * 4.55], [0.176, 0.22, 0.176]), part(sph, '#ffc83d', [0, NET_H + 0.25, s * 4.55], 0.13));
     for (let i = 0; i < 5; i++) N.push(part(cyl, i % 2 ? '#ffffff' : '#ef5b4c', [0, NET_H + 0.12 + i * 0.16, s * 4.1], [0.022, 0.16, 0.022]));
   }
   for (const [t, x, z] of [[0, -14, 7], [0, -14, -7], [1, 14, 7], [1, 14, -7]]) prop.push(part(cyl, '#fffaf0', [x, 1.7, z], [0.06, 3.4, 0.06]), part(sph, TEAM[t].main, [x, 3.45, z], 0.12)); // cột cờ hai đội

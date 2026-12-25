@@ -12,8 +12,8 @@ const drop = (s, x, z, o) => { for (const p of s.players) Object.assign(p, { x: 
 test('trong sân thì mất điểm, ngoài sân thì người chạm cuối mất điểm', () => {
   let s = rally(); drop(s, -7, 3.5); assert.deepEqual(s.score, [0, 1]);
   s = rally(); drop(s, -7, 4.8); assert.deepEqual(s.score, [1, 0]);
-  s = rally(); drop(s, -8.9, 0); assert.deepEqual(s.score, [1, 0]);
-  s = rally(); drop(s, -8.1, 0); assert.deepEqual(s.score, [0, 1], 'chạm vạch là trong sân');
+  s = rally(); drop(s, -9.9, 0); assert.deepEqual(s.score, [1, 0]);
+  s = rally(); drop(s, -9.1, 0); assert.deepEqual(s.score, [0, 1], 'chạm vạch là trong sân');
 });
 
 test('sau điểm thì đội thắng điểm giao bóng', () => { const s = rally(); drop(s, -7, 3.5); run(s, {}, 120); assert.equal(s.phase, 'serve'); assert.equal(s.servePid, 'b0'); });
@@ -39,8 +39,8 @@ test('không giao thì hết 8 giây tự giao', () => { const s = createMatch(r
 
 test('đập: vào sân, gồng lâu mạnh hơn, trái/phải đúng hướng', () => {
   const smash = (hold, bits) => {
-    const s = rally(), p = s.players[0]; Object.assign(p, { x: -1.6, z: 0, y: 1, vy: 0, charge: hold, prev: IN.HIT });
-    Object.assign(s.ball, { x: -1.3, z: 0, y: 3, vx: 0, vy: 0, vz: 0, lastTeam: 0, lastPid: 'z', touches: 1 });
+    const s = rally(), p = s.players[0]; Object.assign(p, { x: -1.6, z: 0, y: 1.2, vy: 0, charge: hold, prev: IN.HIT });
+    Object.assign(s.ball, { x: -1.3, z: 0, y: 3.2, vx: 0, vy: 0, vz: 0, lastTeam: 0, lastPid: 'z', touches: 1 });
     const e = step(s, { a0: bits }).find((q) => q.k === 'smash' || q.k === 'pass'); return { e, l: landing(s.ball) };
   };
   const a = smash(2, 0), b = smash(35, 0); assert.equal(a.e.k, 'smash'); assert.ok(b.e.v > a.e.v + 5, `${a.e.v} -> ${b.e.v}`);
@@ -51,7 +51,7 @@ test('đập: vào sân, gồng lâu mạnh hơn, trái/phải đúng hướng',
 test('lượt chạm thứ ba luôn đưa bóng qua lưới', () => {
   const s = rally(2, 1), p = s.players[0]; Object.assign(p, { x: -5, z: 1, charge: 10, prev: IN.HIT });
   Object.assign(s.ball, { x: -5, z: 1, y: 1.4, vx: 0, vy: 0, vz: 0, lastTeam: 0, lastPid: 'a1', touches: 2 });
-  step(s, {}); const l = landing(s.ball); assert.ok(l.x > 0 && l.in);
+  run(s, {}, 9); const l = landing(s.ball); assert.ok(l.x > 0 && l.in);
 });
 
 test('chắn bóng trên lưới', () => {
@@ -67,6 +67,15 @@ test('chắn xong bóng cắm xuống gần lưới bên kia; nhảy chưa tới
     const ev = run(s, {}, 70), k = ev.find((e) => e.k === 'block'), pt = ev.find((e) => e.k === 'point'), tag = `đội ${team}, ${v} m/s, cách lưới ${gap}, cao ${y}`;
     if (y < 0.5) { assert.equal(k, undefined, tag); continue; }
     assert.ok(k, tag); assert.equal(pt?.team, team, tag); assert.ok(pt.x * f > 1.2 && pt.x * f < 3.2, tag + ' rơi ở ' + pt.x); assert.ok(pt.tick - k.tick < 40, tag);
+  }
+});
+
+test('bóng chỉ bật khi đã tới gần tay: đập, đỡ và chuyền', () => {
+  for (const team of [0, 1]) for (const side of [-0.9, 0, 0.9]) for (const [y, by, vy, hold, up] of [[1.1, 3.7, -3, IN.HIT, 1.9], [0, 2.5, -5, IN.HIT, 1.2], [0, 2.5, -5, IN.SET, 1.6]]) {
+    const s = rally(2, 2), f = fwd(team), p = s.players.find((q) => q.team === team); Object.assign(p, { x: -f * 3, z: 0, y, vy: 0, charge: hold === IN.HIT ? 10 : 0, prev: hold === IN.HIT ? IN.HIT : 0 });
+    s.players.filter((q) => q.team === team)[1].z = 3.9; Object.assign(s.ball, { x: -f * 2.8, z: side, y: by, vx: 0, vy, vz: 0, lastTeam: 1 - team, lastPid: 'z', touches: 1, side: team, ghost: -1 });
+    let e; for (let i = 0; i < 14 && !e; i++) e = step(s, { [p.id]: hold === IN.SET ? IN.SET : 0 }).find((q) => q.k === 'pass' || q.k === 'smash');
+    const tag = JSON.stringify({ team, side, hold }); assert.ok(e, tag); assert.ok(Math.hypot(e.x - p.x, e.z - p.z) < 0.7, tag + ' lệch ngang'); assert.ok(Math.abs(e.y - p.y - up) < 0.8, tag + ' cao ' + (e.y - p.y));
   }
 });
 
@@ -109,7 +118,7 @@ test('nút chuyền: bóng tới chỗ đồng đội, cả hai đội; bấm s�
 });
 
 test('nút chuyền: một mình thì tự tung gần lưới, lượt thứ ba thì qua lưới', () => {
-  const go = (touches) => { const s = rally(1, 1), p = s.players[0]; Object.assign(p, { x: -4, z: 1 }); Object.assign(s.ball, { x: -4, z: 1, y: 1.6, vx: 0, vy: -1, vz: 0, lastTeam: 0, lastPid: 'x', touches }); step(s, { a0: IN.SET }); return landing(s.ball); };
+  const go = (touches) => { const s = rally(1, 1), p = s.players[0]; Object.assign(p, { x: -4, z: 1 }); Object.assign(s.ball, { x: -4, z: 1, y: 1.6, vx: 0, vy: -1, vz: 0, lastTeam: 0, lastPid: 'x', touches }); for (let i = 0; i < 12 && !step(s, { a0: IN.SET }).some((e) => e.k === 'pass'); i++); return landing(s.ball); };
   const a = go(1); assert.ok(a.x < -1 && a.x > -2.2 && a.in); const b = go(2); assert.ok(b.x > 0 && b.in);
 });
 
@@ -118,7 +127,7 @@ test('một người chạm 2 lần liền là lỗi; đội một người thì
   for (const bits of [0, IN.SET, IN.HIT]) { const { s, ev } = go(2, {}, bits), e = ev.find((q) => q.k === 'point'); assert.equal(e?.why, 'double', 'phím ' + bits); assert.equal(e.bad, 'a0'); assert.deepEqual(s.score, [0, 1]); }
   assert.deepEqual(go(1, {}).s.score, [0, 0], 'một mình thì được'); assert.deepEqual(go(2, { lastPid: 'a1' }).s.score, [0, 0], 'đồng đội vừa chạm thì được');
   assert.deepEqual(go(2, { touches: 0 }).s.score, [0, 0], 'vừa chắn xong thì được'); assert.deepEqual(go(2, { lastTeam: 1, lastPid: 'b0' }).s.score, [0, 0], 'bóng từ đối phương thì được');
-  const late = go(2, { lastTick: 90, y: 1.6, vy: 3 }, IN.SET); assert.deepEqual(late.s.score, [0, 0], 'bấm hơi trễ sau khi chạm thì bỏ qua');
+  const late = go(2, { lastTick: 90, y: 1.6, vy: 3.6 }, IN.SET); assert.deepEqual(late.s.score, [0, 0], 'bấm hơi trễ sau khi chạm thì bỏ qua');
   const s = rally(2, 1); Object.assign(s.ball, { lastTeam: 0, lastPid: 'a0', touches: 1 }); assert.equal(mayTouch(s, s.players[0]), false); removePlayer(s, 'a1'); assert.equal(mayTouch(s, s.players[0]), true, 'đồng đội rời trận thì hết luật này');
 });
 

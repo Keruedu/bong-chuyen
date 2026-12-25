@@ -45,6 +45,8 @@ export function lanIPs() {
   return out.sort((x, y) => x.rank - y.rank).map((x) => x.ip);
 }
 
+const URGENT = new Set(['swing', 'smash', 'pass', 'bump', 'dig', 'block', 'serve']);
+
 export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 20000, countdown = 3000, overTime = 9000, targets = [7, 11, 15, 21] } = {}) {
   const rooms = new Map();
 
@@ -289,7 +291,7 @@ export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 2000
     let due = false;
     while (acc >= DT) {
       acc -= DT;
-      for (const r of rooms.values()) r.tick();
+      for (const r of rooms.values()) { r.tick(); if (r.evs.some((e) => URGENT.has(e.k))) r.broadcast(); } // vung tay, chạm bóng thì báo liền, khỏi chờ gói kế
       if (++n % 3 === 0) due = true; // 20 gói/giây
     }
     if (due) for (const r of rooms.values()) r.broadcast();

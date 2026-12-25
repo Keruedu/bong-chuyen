@@ -6,14 +6,14 @@ import { IN, fwd, landing, inReach, mayTouch } from './sim.js';
 export const LEVELS = [
   { err: 2.7, react: [20, 24], leap: 0.35, dive: false },
   { err: 1.7, react: [10, 16], leap: 1, dive: true },
-  { err: 0.7, react: [4, 8], leap: 1, dive: true, smart: 0.6 },
+  { err: 1.5, react: [9, 14], leap: 1, dive: true, smart: 0.6 },
 ];
 
 // Hướng đập xa đối thủ nhất
 function openShot(s, p) {
   const f = fwd(p.team), foes = s.players.filter((q) => q.team !== p.team);
   const room = ([bits, x, z]) => Math.min(...foes.map((q) => Math.hypot(q.x - f * x, q.z - f * z)));
-  const shots = [[0, 5, 0], [IN.L, 5, -3.3], [IN.R, 5, 3.3], [IN.F, 7.2, 0], [IN.F | IN.L, 7.2, -3.3], [IN.F | IN.R, 7.2, 3.3]];
+  const shots = [[0, 5.6, 0], [IN.L, 5.6, -3.3], [IN.R, 5.6, 3.3], [IN.F, 8.1, 0], [IN.F | IN.L, 8.1, -3.3], [IN.F | IN.R, 8.1, 3.3]];
   return shots.reduce((a, b) => (room(b) > room(a) ? b : a))[0];
 }
 
@@ -36,7 +36,7 @@ export function think(s, id, mem = {}, level = 1) {
   };
   const dist = (q) => Math.hypot(q.x - l.x, q.z - l.z) + (mayTouch(s, q) ? 0 : 99); // vừa chạm xong thì phải nhường đồng đội
   const chaser = mates.reduce((a, q) => (dist(q) < dist(a) ? q : a));
-  const home = go(-f * (mates.length === 1 ? 4.6 : mates[0].id === id ? 3.4 : 5.4), mates.length === 1 ? 0 : (mates[0].id === id ? -1.6 : 1.6), 0.4);
+  const home = go(-f * (mates.length === 1 ? 5.2 : mates[0].id === id ? 3.8 : 6.1), mates.length === 1 ? 0 : f * (mates[0].id === id ? -1.6 : 1.6), 0.4);
   if (!mine || (!l.in && b.lastTeam !== p.team)) return home; // bóng ra ngoài thì để yên
   if (chaser.id !== id) {
     const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz);
@@ -50,8 +50,8 @@ export function think(s, id, mem = {}, level = 1) {
     const T = l.t / 60;
     if (air) return inReach(p, b) && p.vy < 3 ? mem.aim : IN.HIT; // thả phím = đánh
     let bits = go(l.x - f * 0.25, l.z);
-    if (T < 0.95) bits |= IN.HIT;
-    if (T < 0.72 && T > 0.3 && Math.hypot(p.x - l.x, p.z - l.z) < 1.4) bits |= IN.JUMP;
+    if (T < 1.1) bits |= IN.HIT;
+    if (T < 0.9 && T > 0.28 && Math.hypot(p.x - l.x, p.z - l.z) < 1.4) bits |= IN.JUMP;
     return bits;
   }
   mem.aim = undefined;

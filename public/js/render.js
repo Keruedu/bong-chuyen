@@ -184,12 +184,12 @@ export class Renderer {
       const face = p.dive || p.recover > 5 || (speed > 1 && !busy && p.y < 0.1) ? Math.atan2(p.fx, p.fz) : done ? (v.side ? 0 : -fwd(p.team) * Math.PI / 2) : Math.atan2(busy || p.y > 0.1 ? fwd(p.team) : b.x - p.x, busy || p.y > 0.1 ? 0 : b.z - p.z);
       const dx = b.x - p.x, dz = b.z - p.z, serving = s.phase === 'serve' && p.id === s.servePid;
       let turn = Math.atan2(dx, dz) - (ch.st.yaw ?? face); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      ch.pose({ yaw: face, speed, vy: p.y > 0.02 ? p.vy : 0, air: p.y > 0.05 && !p.dive, ready: s.phase === 'rally' || s.phase === 'serve', serve: serving, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, set: p.arm > 0,
+      ch.pose({ yaw: face, speed, vy: p.y > 0.02 ? p.vy : 0, air: p.y > 0.05 && !p.dive, ready: s.phase === 'rally' || s.phase === 'serve', serve: serving, charge: p.charge / CHARGE_MAX, swing: p.y > 0.15 ? (p.swing > 0 && p.swing <= 4) || (!p.swing && p.swingCd > 11 && p.swingCd <= 18) : p.swing > 0 || p.swingCd > 11, up: p.y > 0.15 && (p.swing > 4 || (!p.swing && p.swingCd > 18)), set: p.arm > 0 && (b.y - p.y > 1.4 || Math.hypot(dx, dz) > 1.6), low: b.y - p.y < 1.4, // bóng thấp thì đỡ bằng cẳng tay
         block: p.y > 0.1 && !p.dive && !busy && s.phase === 'rally' && Math.abs(p.x) < 1.8 && (b.lastTeam !== p.team || s.tick - b.lastTick < 14),
         dive: p.dive > 0 || p.recover > 9, kneel: p.recover > 0, cheer: win && speed < 1, sad: done && !win, t, eye: done ? null : [Math.max(-0.8, Math.min(0.8, turn)), Math.max(-0.6, Math.min(0.35, -Math.atan2(b.y - p.y - 1.4, Math.hypot(dx, dz) + 0.6)))] }, dt);
       if (ch.stepped && p.y < 0.05) { const f = ch.st.yaw; this.mark(p.x + Math.cos(f) * 0.13 * ch.stepped, p.z - Math.sin(f) * 0.13 * ch.stepped, 0.085, 0.16, f, 0.15, 7); if (speed > 4.5) this.burst({ x: p.x, y: 0.05, z: p.z }, 2, '#e6be7c', 1.3, { g: 9, r: 0.045, life: 0.4 }); }
       if (p.dive > 0 && p.y < 0.12 && Math.hypot(p.x - (ch.slideX ?? 99), p.z - (ch.slideZ ?? 99)) > 0.08) { ch.slideX = p.x; ch.slideZ = p.z; this.mark(p.x, p.z, 0.2, 0.42, Math.atan2(p.fx, p.fz), 0.05, 6); }
-      spots[p.id] = { x: p.x, y: p.y + 2.2, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
+      spots[p.id] = { x: p.x, y: p.y + 2.1, z: p.z, name: names[p.id] ?? '', team: p.team, charge: p.charge / CHARGE_MAX };
       if (p.id === me) { this.flash(this.mine, true, p.x, p.z, 0.03); this.mine.material.color.set(TEAM[p.team].main); }
     }
     this.ball.visible = true; this.ball.position.set(b.x, b.y, b.z);
@@ -270,7 +270,7 @@ export class Renderer {
     const mine = v.s && v.players.find((p) => p.id === v.me); let to, at, rate = 5;
     if (mine) { // sau lưng đội mình
       const f = fwd(mine.team), depth = -mine.x * f, high = Math.max(0, v.ball.y - 3.5);
-      to = [-f * Math.max(16.2, depth + 8.4), 6.4 + high * 0.12, mine.z * 0.45]; at = [f * 0.6, 1.1 + high * 0.38, mine.z * 0.25 + v.ball.z * 0.12];
+      to = [-f * Math.max(17.3, depth + 8.4), 6.7 + high * 0.12, mine.z * 0.45]; at = [f * 0.6, 1.1 + high * 0.38, mine.z * 0.25 + v.ball.z * 0.12];
     } else if (v.s) { to = [v.ball.x * 0.22, 5.9, 15]; at = [v.ball.x * 0.35, 1.7 + Math.max(0, v.ball.y - 3) * 0.25, -0.5]; rate = 3; } // khán giả: nhìn từ cạnh sân
     else { to = [Math.sin(t * 0.07) * 13, 5.4, 15 + Math.cos(t * 0.07) * 2]; at = [0, 2.1, 0]; rate = 1.2; }
     const cut = this.view !== (mine ? 'p' + mine.team : v.s ? 's' : 'l'); this.view = mine ? 'p' + mine.team : v.s ? 's' : 'l';

@@ -89,7 +89,7 @@ function faceParts(look, mood) { // không viền, dán sát mặt
 const HIP = 0, CHEST = 1, HEAD = 2, TAIL = 3, ARM = [4, 6], FORE = [5, 7], LEG = [8, 10], SHIN = [9, 11]; // [phải, trái]
 const RIG = [[-1, 0, 0.46, 0], [0, 0, 0.06, 0], [1, 0, 0.46, 0], [2, 0, 0.38, -0.24], [1, -0.25, 0.34, 0], [4, 0, -0.19, 0], [1, 0.25, 0.34, 0], [6, 0, -0.19, 0], [0, -0.105, 0, 0], [8, 0, -0.21, 0], [0, 0.105, 0, 0], [10, 0, -0.21, 0]];
 const REST = []; for (const [p, x, y, z] of RIG) REST.push(p < 0 ? [x, y, z] : [REST[p][0] + x, REST[p][1] + y, REST[p][2] + z]);
-const HEAD_S = 0.92, HEAD_Y = 0.27;
+const HEAD_S = 0.8, HEAD_Y = 0.235;
 const toonSkin = toon.clone(), inkSkin = outline(0.022);
 const TOPS = ['#ff8fab', '#ffd166', '#7bdcb5', '#9bb8ff', '#f7a072', '#c7a6ff'].map((main) => ({ main, dark: '#5d657a', light: '#ffffff' }));
 const thigh = new T.CapsuleGeometry(0.078, 0.13, 3, 9), shin = new T.CapsuleGeometry(0.064, 0.14, 3, 9), upArm = new T.CapsuleGeometry(0.06, 0.13, 3, 9), foreArm = new T.CapsuleGeometry(0.053, 0.13, 3, 9);
@@ -149,15 +149,17 @@ export class Character {
   // a: { yaw, speed, vy, air, ready, charge, swing, set, serve, dive, kneel, cheer, clap, sad, t, eye: [ngang, dọc] }
   pose(a, dt) {
     const s = this.st, v = a.speed ?? 0, run = Math.min(1, v / 4.5), t = (a.t ?? 0) + this.variant * 0.7, vy = a.vy ?? 0, c = a.charge ?? 0, who = this.variant % 3;
-    const ph = s.ph; s.ph += v * dt * 2.7; const beat = Math.floor(s.ph / Math.PI); this.stepped = beat !== Math.floor(ph / Math.PI) && run > 0.35 && !a.air ? (beat % 2 ? 1 : -1) : 0;
+    const ph = s.ph; s.ph += v * dt * 3.5; // khớp sải chân, bàn chân không trượt trên cát
+    s.push = (s.push ?? 0) + (lim((v - (s.pv ?? v)) / Math.max(dt, 0.004) * 0.009, -0.3, 0.3) - (s.push ?? 0)) * (1 - Math.exp(-dt * 14)); s.pv = v;
+    const beat = Math.floor(s.ph / Math.PI); this.stepped = beat !== Math.floor(ph / Math.PI) && run > 0.35 && !a.air ? (beat % 2 ? 1 : -1) : 0;
     const br = Math.sin(t * 2.3) * 0.03, still = 1 - run;
     // arm: [vai trước/sau, vai dang, khuỷu], leg: [hông, gối]
     const stand = a.ready ? { arm: [-0.6, 0.24, -1.05], leg: [-0.42, 0.8], lean: 0.24 } : { arm: [0.05, 0.17, -0.25], leg: [-0.04, 0.08], lean: 0 };
-    const arm = [], leg = []; let lean = mixN(stand.lean + br, 0.24, run), twist = Math.sin(s.ph) * 0.2 * run, pitch = 0, roll = 0, head = 0, lift = Math.abs(Math.sin(s.ph)) * 0.035 * run, fast = 17, mood = '';
+    const arm = [], leg = []; let lean = mixN(stand.lean + br, 0.24, run) + s.push, twist = Math.sin(s.ph) * 0.2 * run, pitch = 0, roll = 0, head = 0, lift = Math.abs(Math.sin(s.ph)) * 0.035 * run, fast = 17, mood = '';
     for (const i of [0, 1]) {
       const p = s.ph + i * Math.PI, sn = Math.sin(p), sw = Math.max(0, Math.cos(p));
       arm[i] = [mixN(stand.arm[0] + br, sn * 0.95 - 0.1, run), mixN(stand.arm[1], 0.16, run), mixN(stand.arm[2], -1.35, run)];
-      leg[i] = [mixN(stand.leg[0], -sn * 0.95 - 0.18, run), mixN(stand.leg[1], 0.25 + sw * 1.25, run)];
+      leg[i] = [mixN(stand.leg[0], -sn * 1.08 - 0.18, run), mixN(stand.leg[1], 0.25 + sw * 1.25, run)];
     }
     const both = (x, z, e) => { arm[0] = [x, z, e]; arm[1] = [x, z, e]; }, legs = (r, l) => { leg[0] = r; leg[1] = l; };
     if (a.kneel) { legs([-1.25, 2], [0.25, 1.5]); both(-0.5, 0.35, -0.7); lean = 0.5; }
@@ -168,12 +170,14 @@ export class Character {
       arm[0] = [-3.05 - c * 0.35, 0.5, -1.25 - c * 0.45]; if (!a.serve) { arm[1] = [-2.65, 0.05, -0.15]; legs([0.75, 1.5], [0.35, 1.15]); } lean = -0.2 - c * 0.2; twist = -0.35 - c * 0.25; head = -0.15; mood = 'mad'; fast = 22;
     } else if (c > 0) { both(-1.0 + c * 0.25, -0.46, -0.05); legs([-0.72 - c * 0.25, 1.35 + c * 0.4], [-0.72 - c * 0.25, 1.35 + c * 0.4]); lean = 0.36; twist = 0; if (c > 0.15) mood = 'mad'; }
     if (a.set && !a.swing) { both(-2.7, 0.1, -0.85); head = -0.35; if (!a.air && run < 0.4) legs([-0.45, 0.85], [-0.45, 0.85]); lean *= 0.4; s.over = 0.35; }
+    if (a.low) s.over = 0;
     if (a.swing) {
       fast = 46; mood = 'mad';
       if (a.air || a.serve) { arm[0] = [-0.85, -0.15, -0.1]; arm[1] = [0.45, 0.35, -0.7]; lean = 0.55; twist = 0.6; legs([-0.5, 0.45], [-0.15, 0.6]); }
       else if (s.over > 0) { both(-2.95, 0.12, -0.05); head = -0.35; legs([0, 0.05], [0, 0.05]); lean = -0.08; lift = 0.05; mood = ''; }
       else { both(-1.75, -0.46, 0); legs([-0.12, 0.2], [-0.12, 0.2]); lean = -0.08; lift = 0.04; }
     } else s.over = Math.max(0, s.over - dt);
+    if (a.up) { arm[0] = [-2.8, 0.05, -0.05]; arm[1] = [-1.2, 0.3, -0.6]; legs([0.3, 0.9], [0.05, 0.7]); lean = 0.08; twist = 0.1; mood = 'mad'; fast = 50; } // vươn tay lên đón bóng rồi mới quất xuống
     if (a.dive) { both(-2.95, 0.12, 0); legs([0.12, 0.2], [0, 0.55]); pitch = 1.42; lean = -0.12; twist = 0; head = -0.75; fast = 24; mood = 'open'; }
     if (a.cheer) {
       const w = Math.sin(t * 9), j = Math.abs(Math.sin(t * 6)); mood = 'open'; head = -0.15;

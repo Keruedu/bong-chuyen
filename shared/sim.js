@@ -1,14 +1,16 @@
 // Luật chơi + vật lý 3D. Server và client chạy CHUNG file này:
 // server là bản gốc, client chạy trước để bấm phím là thấy phản hồi ngay.
 // Đơn vị: mét. x = dọc sân (đội 0 ở x < 0), z = ngang sân, y = lên trời.
-export const LEN = 8, WID = 4, NET_H = 2.2, NET_W = 4.3, NET_R = 0.05, BALL_R = 0.3;
+export const LEN = 9, WID = 4, NET_H = 2.35, NET_W = 4.3, NET_R = 0.05, BALL_R = 0.3;
 export const TICK = 60, DT = 1 / TICK;
 // Hướng tính theo góc nhìn của đội mình: F = về phía lưới, R = bên phải khi nhìn lên lưới
 export const IN = { L: 1, R: 2, F: 4, B: 8, HIT: 16, JUMP: 32, DIVE: 64, SET: 128 };
 export const IN_MASK = 255, CHARGE_MAX = 36, MAX_TOUCHES = 3, SMASH_V = 11.5;
 
-const BALL_G = 9.8, PLAYER_G = 23, SPEED = 6.2, JUMP = 7.3;
+const BALL_G = 12.5, PLAYER_G = 23, SPEED = 6.2, JUMP = 7.8;
+const RUN = 0.65, BRAKE = 0.8, TURN = 0.95; // lực chân mỗi nhịp (m/s): lấy đà, hãm lại, đổi hướng
 const FREE_X = 2.6, FREE_Z = 2.2; // khoảng chạy ngoài vạch
+const QUICK = Math.sqrt(9.8 / BALL_G); // bóng nặng hơn thì bay nhanh hơn, độ cao giữ nguyên
 const SERVE_TICKS = 8 * TICK, POINT_TICKS = 110;
 
 export const fwd = (team) => (team === 0 ? 1 : -1);
@@ -41,7 +43,7 @@ export function setupServe(s) {
   for (const t of [0, 1]) {
     const ps = teamOf(s, t), f = fwd(t);
     ps.forEach((p, i) => {
-      let depth = 4.6, side = ps.length === 1 ? 0 : i === 0 ? -1.9 : 1.9;
+      let depth = 5.2, side = ps.length === 1 ? 0 : i === 0 ? -1.9 : 1.9;
       if (t === s.serveTeam) { depth = p.id === s.servePid ? LEN + 0.5 : 2.6; side = 0; }
       Object.assign(p, { x: -f * depth, y: 0, z: f * side, vx: 0, vy: 0, vz: 0, fx: f, fz: 0, charge: 0, swing: 0, swingCd: 0, dive: 0, recover: 0, touchCd: 0, jb: 0, arm: 0, foot: 0 });
     });
@@ -111,8 +113,9 @@ function movePlayer(s, p, bits, ev) {
   } else if (p.recover > 0) {
     p.recover--; p.vx *= 0.82; p.vz *= 0.82;
   } else {
-    const v = SPEED * (p.charge > 8 ? 0.8 : 1), k = grounded ? 0.32 : 0.12;
-    p.vx += (h.x * v - p.vx) * k; p.vz += (h.z * v - p.vz) * k;
+    const v = SPEED * (p.charge > 8 ? 0.8 : 1), ax = h.x * v - p.vx, az = h.z * v - p.vz;
+    const push = !h.any ? BRAKE : h.x * p.vx + h.z * p.vz < 0 ? TURN : RUN, k = grounded ? Math.min(1, push / (Math.hypot(ax, az) || 1)) : 0.12;
+    p.vx += ax * k; p.vz += az * k;
     const b = s.ball, f = fwd(p.team), gap = -p.x * f; // nhảy chắn thì tự áp sát lưới
     if (!grounded && gap < 1.7 && gap > 0.5 && !p.charge && !(bits & IN.B) && s.phase === 'rally' && b.lastTeam === 1 - p.team && b.x * f > 0) p.vx = f * Math.max(p.vx * f, Math.min(3, (gap - 0.5) * 10));
     if (h.any) { p.fx = h.x; p.fz = h.z; }
@@ -133,7 +136,7 @@ function movePlayer(s, p, bits, ev) {
   }
   const f = fwd(p.team);
   p.x += p.vx * DT; p.z += p.vz * DT;
-  p.x = -f * clamp(-f * p.x, serving ? 6.8 : 0.45, LEN + (serving ? 1.2 : FREE_X));
+  p.x = -f * clamp(-f * p.x, serving ? LEN - 1.2 : 0.45, LEN + (serving ? 1.2 : FREE_X));
   p.z = clamp(p.z, -WID - (serving ? 0 : FREE_Z), WID + (serving ? 0 : FREE_Z));
   if (serving && p.y <= 0) p.foot = -f * p.x < LEN ? 1 : 0; // đang dẫm vạch hay đứng trong sân; đã nhảy thì tính theo chỗ giậm nhảy
 }
@@ -152,12 +155,12 @@ function aim(b, tx, tz, T) {
     return !(t > 0 && t < T) || b.y + b.vy * t - 0.5 * BALL_G * t * t > NET_H + BALL_R + NET_R;
   });
 }
-function launchTo(b, tx, tz, T) { while (!aim(b, tx, tz, T) && T < 2.4) T *= 1.05; }
+function launchTo(b, tx, tz, T) { T *= QUICK; while (!aim(b, tx, tz, T) && T < 2.4) T *= 1.05; }
 // Cú đập: giữ nguyên tốc độ, vướng lưới thì rơi sâu hơn; hết sân mới chịu bay chậm lại
 function smashTo(b, foe, depth, z, speed) {
   const time = (tx) => Math.hypot(tx - b.x, z - b.z, b.y) / speed;
-  for (let d = depth; d <= 7.6; d += 0.4) { const tx = -fwd(foe) * d; if (aim(b, tx, z, time(tx))) return; }
-  const tx = -fwd(foe) * 6.8; launchTo(b, tx, z, time(tx));
+  for (let d = depth; d <= LEN - 0.5; d += 0.4) { const tx = -fwd(foe) * d; if (aim(b, tx, z, time(tx))) return; }
+  const tx = -fwd(foe) * 7.6; launchTo(b, tx, z, time(tx));
 }
 
 // Chắn: đứng sát thì tay vươn qua lưới, bóng dội cắm xuống ngay sau lưới. Đứng xa thì chỉ hất nhẹ được bóng về
@@ -175,8 +178,8 @@ function serve(s, p, ev) {
   }
   const b = s.ball, c = p.swing > 0 ? p.pow : 0.5, foe = 1 - p.team, h = heading(p, p.prev);
   const tz = Math.sign(h.z) * 2.8;
-  if (p.y > 0.4) smashTo(b, foe, 5 + 2 * c, tz, 11.5 + 5 * c);
-  else launchTo(b, -fwd(foe) * (3 + 4.2 * c), tz, 1.45);
+  if (p.y > 0.4) smashTo(b, foe, 5.6 + 2.2 * c, tz, 11.5 + 5 * c);
+  else launchTo(b, -fwd(foe) * (3.4 + 4.7 * c), tz, 1.5);
   s.phase = 'rally';
   p.swing = 0; p.swingCd = 20; p.charge = 0; p.touchCd = 14;
   Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: MAX_TOUCHES, ghost: p.team, side: p.team });
@@ -204,7 +207,18 @@ function countTouch(s, p, ev) {
 // Bóng có trong tầm vung tay không (client cũng dùng để báo "đánh được")
 export function inReach(p, b) {
   const f = fwd(p.team), air = p.y > 0.15;
-  return b.x * f < 0.35 && Math.hypot(b.x - p.x - f * 0.2, b.z - p.z) < 1.35 && Math.abs(b.y - p.y - (air ? 1.75 : 1.45)) < 1.1;
+  return b.x * f < 0.35 && Math.hypot(b.x - p.x - f * 0.2, b.z - p.z) < 1.35 && Math.abs(b.y - p.y - (air ? 1.67 : 1.45)) < (air ? 1.03 : 1.1);
+}
+
+// Tay ở đâu thì bóng chạm ở đó: đã vung mà bóng còn đang bay tới thì chờ một nhịp, người rướn theo bóng
+function reaching(p, b, left, fwdHand, low, high) { // low..high: tầm cao tay với tới được, tính từ bàn chân
+  const f = fwd(p.team), dx = b.x - p.x - f * fwdHand, h = b.y - p.y, dy = h - clamp(h, low, high), dz = b.z - p.z, d = Math.hypot(dx, dy, dz), air = p.y > 0.15, pull = air ? 0.16 : 0.1;
+  if (left <= (air ? 5 : 3) || d < (air ? 0.4 : 0.2) || (air && p.y < 0.4 && p.vy < 0)) return false;
+  const h2 = h + (b.vy - p.vy) * DT, step = (v) => v - clamp(v, -pull, pull);
+  const next = Math.hypot(step(dx) + (b.vx - p.vx) * DT, h2 - clamp(h2, low, high), step(dz) + (b.vz - p.vz) * DT);
+  if (next >= d || h2 < low) return false; // để nữa thì xa thêm hoặc rơi quá thấp
+  p.x = -f * clamp(-f * (p.x + clamp(dx, -pull, pull)), 0.45, LEN + FREE_X); p.z = clamp(p.z + clamp(dz, -pull, pull), -WID - FREE_Z, WID + FREE_Z);
+  return true;
 }
 
 function contact(s, p, ev) {
@@ -215,15 +229,15 @@ function contact(s, p, ev) {
   const dx = b.x - p.x, dz = b.z - p.z, dy = b.y - p.y;
   const body = diving
     ? Math.hypot(dx - p.fx * 0.6, dz - p.fz * 0.6) < 1.15 && dy < 1.25
-    : Math.hypot(dx, dz) < 0.78 && dy < 1.95;
+    : Math.hypot(dx, dz) < 0.7 && dy < 1.95;
 
-  if (p.arm > 0 && !diving && ((p.touchCd === 0 && mayTouch(s, p)) || (since < 9 && b.lastPid === p.id)) && inReach(p, b)) return setBall(s, p, ev);
+  if (p.arm > 0 && !diving && ((p.touchCd === 0 && mayTouch(s, p)) || (since < 9 && b.lastPid === p.id)) && inReach(p, b)) return reaching(p, b, p.arm, b.y - p.y < 1.4 ? 0.4 : 0.25, 0.85, 1.95) ? undefined : setBall(s, p, ev);
   if (body && p.charge > 0) startSwing(s, p, ev); // đang gồng mà bóng tới thì tự đánh
-  if (p.swing > 0 && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return strike(s, p, air, ev);
+  if (p.swing > 0 && (p.touchCd === 0 || (s.tick - b.lastTick < 9 && b.lastPid === p.id)) && inReach(p, b)) return (air ? reaching(p, b, p.swing, 0.25, 1.75, 2.2) : reaching(p, b, p.swing, 0.4, 0.8, 1.5)) ? undefined : strike(s, p, air, ev);
   if (p.touchCd > 0) return;
 
   // Chắn: đang nhảy sát lưới, bóng từ đối phương bay qua
-  if (air && p.x * f > -1.5 && b.lastTeam === 1 - p.team && b.vx * f < 0 && b.y > NET_H - 0.15 && dy < 2.1 && dx * f > -0.4 && dx * f < 0.85 && Math.abs(dz) < 0.85) {
+  if (air && p.x * f > -1.5 && b.lastTeam === 1 - p.team && b.vx * f < 0 && b.y > NET_H - 0.15 && dy < 2.2 && dx * f > -0.4 && dx * f < 0.85 && Math.abs(dz) < 0.85) {
     Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: 0 }); s.rally++; // chắn không tính lượt chạm
     blockTo(b, p, clamp(b.z + b.vz * 0.12 + dz * 0.8, -3.6, 3.6));
     p.touchCd = 14; s.freeze = 3;
@@ -241,9 +255,9 @@ function contact(s, p, ev) {
     return;
   }
   // Không bấm gì mà bóng chạm người: tự nảy lên, đập càng mạnh nảy càng lệch
-  b.vx = dx * 1.6 + p.vx * 0.25 + f * 0.5 + (fast ? b.vx * 0.16 : 0);
-  b.vz = dz * 1.6 + p.vz * 0.25 + (fast ? b.vz * 0.16 : 0);
-  b.vy = fast ? 6.2 : 6.8;
+  b.vx = (dx * 1.6 + p.vx * 0.25 + f * 0.5) / QUICK + (fast ? b.vx * 0.16 : 0);
+  b.vz = (dz * 1.6 + p.vz * 0.25) / QUICK + (fast ? b.vz * 0.16 : 0);
+  b.vy = (fast ? 6.2 : 6.8) / QUICK;
   ev.push({ k: 'bump', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z });
 }
 
@@ -253,7 +267,7 @@ function setBall(s, p, ev) {
   p.arm = 0; p.charge = 0; p.swing = 0; p.swingCd = 20; p.touchCd = 12;
   if (!countTouch(s, p, ev)) return;
   const e = { k: 'pass', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z };
-  if (b.touches >= MAX_TOUCHES) launchTo(b, f * 5.6, Math.sign(heading(p, p.prev).z) * 2.9, 1.6); // hết lượt thì đưa qua lưới
+  if (b.touches >= MAX_TOUCHES) launchTo(b, f * 6.3, Math.sign(heading(p, p.prev).z) * 2.9, 1.6); // hết lượt thì đưa qua lưới
   else if (mate) {
     const depth = -f * (mate.x + mate.vx * 0.5);
     launchTo(b, -f * clamp(depth, 1.4, 3.4), clamp(mate.z + mate.vz * 0.5, -3.4, 3.4), 1.6);
@@ -266,17 +280,17 @@ function strike(s, p, air, ev) {
   const b = s.ball, f = fwd(p.team), foe = 1 - p.team, c = p.pow, bits = p.prev;
   const side = Math.sign(heading(p, bits).z), F = !!(bits & IN.F), B = !!(bits & IN.B);
   const done = (k, o) => ev.push({ k, tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z, ...o });
-  p.swing = 0; p.touchCd = 12;
+  p.swing = 0; p.swingCd = 20; p.touchCd = 12;
   if (!countTouch(s, p, ev)) return;
   if (!air) {
     const last = b.touches >= MAX_TOUCHES; // lượt chạm cuối thì luôn đưa qua lưới
-    if ((F && !B) || last) launchTo(b, f * (4 + 3.2 * c), side * 2.9, 1.6);
-    else if (B) launchTo(b, -f * 5.2, side * 2.6, 1.6 + 0.2 * c);
+    if ((F && !B) || last) launchTo(b, f * (4.5 + 3.6 * c), side * 2.9, 1.6);
+    else if (B) launchTo(b, -f * 5.8, side * 2.6, 1.6 + 0.2 * c);
     else launchTo(b, -f * 1.5, side ? side * 2.5 : clamp(b.z * 0.5, -1.6, 1.6), 1.65 + 0.2 * c); // chuyền lên sát lưới
     return done('pass');
   }
   if (B && !F) { launchTo(b, f * 1.5, side ? side * 2.6 : b.z * 0.7, 0.9); return done('pass'); } // bỏ nhỏ
-  smashTo(b, foe, bits & IN.DIVE ? 2.8 : F ? 7.2 : 5, side ? side * 3.3 : clamp(b.z * 0.6, -2, 2), 13.5 + 8.5 * c);
+  smashTo(b, foe, bits & IN.DIVE ? 2.8 : F ? 8.1 : 5.6, side ? side * 3.3 : clamp(b.z * 0.6, -2, 2), 13.5 + 8.5 * c);
   const v = Math.hypot(b.vx, b.vy, b.vz);
   if (v > SMASH_V) { p.smashes++; s.freeze = 3 + Math.round(4 * c); return done('smash', { v: Math.round(v * 10) / 10 }); }
   done('pass');
