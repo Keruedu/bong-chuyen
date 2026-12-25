@@ -149,3 +149,13 @@ test('đếm số chạm trong pha bóng và số điểm ăn liền', () => {
   const m = createMatch(roster(1, 1)), got = []; for (const x of [5, 5, 5, -5]) { m.phase = 'rally'; m.rally = 7; drop(m, x, 3.5); got.push([m.streakTeam, m.streak]); run(m, {}, 120); assert.equal(m.rally, 0); }
   assert.deepEqual(got, [[0, 1], [0, 2], [0, 3], [1, 1]]);
 });
+
+test('vòng báo điểm rơi đứng yên suốt đường bay và đúng chỗ bóng chạm cát', () => {
+  for (const [vx, vy, vz] of [[4, 9, 1.5], [17, 1, -2], [9, 6, 2.5]]) {
+    const s = rally(); for (const p of s.players) Object.assign(p, { x: p.team ? 1 : -1, z: -5.5, y: 0 });
+    Object.assign(s.ball, { x: -5, z: 0, y: 3, vx, vy, vz, lastTeam: 0, lastPid: 'a0' });
+    const first = landing(s.ball); let last = s.ball;
+    for (let i = 0; i < 200 && s.phase === 'rally'; i++) { const l = landing(s.ball); assert.ok(Math.hypot(l.x - first.x, l.z - first.z) < 0.01, `vòng xê dịch ở nhịp ${i}`); last = { ...s.ball }; run(s, {}, 1); }
+    assert.notEqual(s.phase, 'rally'); const k = (first.x - last.x) / last.vx; assert.ok(k >= -1e-6 && k <= 1 / 60 + 1e-6, 'bóng chạm cát đúng trong vòng');
+  }
+});

@@ -349,12 +349,15 @@ function collideNet(s, b, px, ev) {
 
 // Điểm rơi dự đoán: vẽ vòng tròn trên cát, và cho bot trong test
 export function landing(ball) {
-  const b = { ...ball }, none = [];
-  for (let i = 0; i < 300; i++) {
-    const px = b.x;
-    b.vy -= BALL_G * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+  const b = { ...ball }, none = [], h = DT / 2;
+  for (let i = 0; i < 600; i++) { // cùng cỡ bước với bóng thật thì mới ra đúng chỗ
+    const px = b.x, py = b.y;
+    b.vy -= BALL_G * h; b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
     collideNet({ tick: 0 }, b, px, none);
-    if (b.y <= BALL_R) return { x: b.x, z: b.z, t: i, in: inCourt(b.x, b.z) };
+    if (b.y <= BALL_R) { // lùi lại đúng lúc vừa chạm cát, không thì vòng tròn rung theo từng nhịp
+      const r = py > b.y ? clamp((BALL_R - b.y) / (py - b.y), 0, 1) * h : 0, x = b.x - b.vx * r, z = b.z - b.vz * r;
+      return { x, z, t: i >> 1, in: inCourt(x, z) };
+    }
   }
   return { x: b.x, z: b.z, t: 300, in: inCourt(b.x, b.z) };
 }

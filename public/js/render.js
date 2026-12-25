@@ -209,7 +209,8 @@ export class Renderer {
     this.ball.glow.visible = !!mine && s.phase === 'rally' && s.ball.ghost !== mine.team && mayTouch(s, mine) && inReach(mine, b);
     this.leave = !!mine && s.phase === 'rally' && !mayTouch(s, mine) && b.x * fwd(mine.team) < 0 && s.ball.vy < 0 && Math.hypot(b.x - mine.x, b.z - mine.z) < 1.8; // bóng rơi về phía mình mà mình vừa chạm xong
     this.flash(this.under, true, b.x, b.z, 0.022, Math.max(0.55, 1.25 - b.y * 0.1));
-    const l = s.phase === 'rally' ? landing({ ...s.ball, x: b.x, y: b.y, z: b.z }) : null; this.land = l;
+    const l = s.phase === 'rally' ? landing(s.ball) : null; // tính từ bóng thật, không phải bóng đã làm mượt để vẽ, nên vòng đứng yên
+    this.land = l;
     if (l) {
       const col = !l.in ? '#d0342c' : l.x < 0 ? TEAM[0].dark : TEAM[1].dark;
       this.flash(this.spot, true, l.x, l.z, 0.032); this.flash(this.spotIn, true, l.x, l.z, 0.026); this.flash(this.closing, true, l.x, l.z, 0.036, 0.54 + Math.min(80, l.t) * 0.015);
