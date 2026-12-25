@@ -12,6 +12,7 @@ const RUN = 0.65, BRAKE = 0.8, TURN = 0.95; // lực chân mỗi nhịp (m/s): l
 const FREE_X = 2.6, FREE_Z = 2.2; // khoảng chạy ngoài vạch
 const QUICK = Math.sqrt(9.8 / BALL_G); // bóng nặng hơn thì bay nhanh hơn, độ cao giữ nguyên
 const SERVE_TICKS = 8 * TICK, POINT_TICKS = 110;
+const AIM_V = 5.5, SERVE_UP = 54; // phát bóng: tốc độ dời điểm nhắm (m/s), số nhịp để thanh lực chạy từ rỗng tới đầy rồi lại lùi về
 
 export const fwd = (team) => (team === 0 ? 1 : -1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,10 +25,10 @@ export function newPlayer(id, team) {
   };
 }
 
-export function createMatch(roster, target = 11, serveTeam = 0) {
+export function createMatch(roster, target = 11, serveTeam = 0, seed = 1 + Math.floor(Math.random() * 2e9)) {
   const s = {
     tick: 0, phase: 'serve', timer: 0, freeze: 0, score: [0, 0], target,
-    serveTeam, serveIdx: [0, 0], servePid: null, winner: -1, rally: 0, streak: 0, streakTeam: -1, // rally: số lần chạm trong pha bóng, streak: số điểm ăn liền
+    serveTeam, serveIdx: [0, 0], servePid: null, winner: -1, rally: 0, streak: 0, streakTeam: -1, seed, aimX: 0, aimZ: 0, aimT: 0, // rally: số lần chạm trong pha bóng, streak: số điểm ăn liền
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: 0 },
     players: roster.map((r) => newPlayer(r.id, r.team)),
   };
@@ -49,7 +50,7 @@ export function setupServe(s) {
     });
   }
   Object.assign(s.ball, { vx: 0, vy: 0, vz: 0, lastTeam: -1, lastPid: null, lastTick: -99, touches: 0, ghost: -1, side: s.serveTeam });
-  s.phase = 'serve'; s.rally = 0;
+  s.phase = 'serve'; s.rally = 0; Object.assign(s, { aimX: 5.2, aimZ: 0, aimT: 0 });
   s.timer = SERVE_TICKS;
   holdBall(s);
 }
@@ -94,7 +95,12 @@ function heading(p, bits) {
 function movePlayer(s, p, bits, ev) {
   const pressed = bits & ~p.prev, released = p.prev & ~bits;
   p.prev = bits;
-  const h = heading(p, bits), grounded = p.y <= 0, serving = s.phase === 'serve' && p.id === s.servePid;
+  let h = heading(p, bits); const grounded = p.y <= 0, serving = s.phase === 'serve' && p.id === s.servePid, aiming = serving && !!(bits & IN.HIT);
+  if (aiming) { // giữ nút đánh thì phím hướng dời điểm nhắm trên sân bên kia, người đứng yên
+    const f = fwd(p.team);
+    if (grounded) { s.aimX = clamp(s.aimX + h.x * f * AIM_V * DT, 1.6, LEN - 0.2); s.aimZ = clamp(s.aimZ + h.z * f * AIM_V * DT, 0.2 - WID, WID - 0.2); }
+    h = { x: 0, z: 0, any: false }; s.aimT++;
+  } else if (serving) s.aimT = 0;
   if (p.touchCd > 0) p.touchCd--;
   if (p.swing > 0) p.swing--;
   if (p.swingCd > 0) p.swingCd--;
@@ -114,16 +120,17 @@ function movePlayer(s, p, bits, ev) {
     p.recover--; p.vx *= 0.82; p.vz *= 0.82;
   } else {
     const v = SPEED * (p.charge > 8 ? 0.8 : 1), ax = h.x * v - p.vx, az = h.z * v - p.vz;
-    const push = !h.any ? BRAKE : h.x * p.vx + h.z * p.vz < 0 ? TURN : RUN, k = grounded ? Math.min(1, push / (Math.hypot(ax, az) || 1)) : 0.12;
+    const push = !h.any ? BRAKE : h.x * p.vx + h.z * p.vz < 0 ? TURN : RUN, k = aiming && !grounded ? 0 : grounded ? Math.min(1, push / (Math.hypot(ax, az) || 1)) : 0.12;
     p.vx += ax * k; p.vz += az * k;
     const b = s.ball, f = fwd(p.team), gap = -p.x * f; // nhảy chắn thì tự áp sát lưới
     if (!grounded && gap < 1.7 && gap > 0.5 && !p.charge && !(bits & IN.B) && s.phase === 'rally' && b.lastTeam === 1 - p.team && b.x * f > 0) p.vx = f * Math.max(p.vx * f, Math.min(3, (gap - 0.5) * 10));
     if (h.any) { p.fx = h.x; p.fz = h.z; }
     if (p.jb > 0 && grounded) {
-      p.vy = JUMP; p.jb = 0;
+      p.vy = JUMP; p.jb = 0; if (aiming) p.vx = fwd(p.team) * 3.2; // nhảy phát thì tự lấy đà tới
       ev.push({ k: 'jump', tick: s.tick, pid: p.id, x: p.x, y: 0.1, z: p.z });
     }
-    if (bits & IN.HIT && p.swingCd === 0) p.charge = Math.min(CHARGE_MAX, p.charge + 1);
+    if (aiming) p.charge = Math.max(1, Math.round(CHARGE_MAX * (1 - Math.abs(1 - (s.aimT / SERVE_UP) % 2))));
+    else if (bits & IN.HIT && p.swingCd === 0) p.charge = Math.min(CHARGE_MAX, p.charge + 1);
     if (released & IN.HIT && p.charge > 0) startSwing(s, p, ev);
   }
 
@@ -171,15 +178,25 @@ function blockTo(b, p, z) {
   aim(b, f * (1.4 + v * 0.07), z, clamp(0.6 - v * 0.014, 0.32, 0.46));
 }
 
+// Ngẫu nhiên nằm trong trạng thái trận, để client đoán trước cũng ra đúng cú phát như server
+function roll(s) { s.seed = (s.seed * 48271) % 2147483647; return s.seed / 2147483647; }
+
+// Cú phát đang ngắm: điểm nhắm, bóng có thể lệch tới r mét, net: tỉ lệ rúc lưới, miss: tỉ lệ hụt tính gộp. Càng mạnh càng dễ hụt, nhảy phát thì dễ hụt hơn nữa.
+export function serveShot(s, p, c = p.charge / CHARGE_MAX) {
+  const f = fwd(p.team), air = p.y > 0.4, r = air ? 0.55 + 1.45 * c * c : 0.35 + 1.05 * c * c, net = air ? 0.05 * c + 0.13 * c ** 3 : 0.03 * c + 0.08 * c ** 3;
+  let out = 0; for (let i = 0; i < 60; i++) { const d = r * Math.sqrt((i + 0.5) / 60), a = i * 2.4; if (!inCourt(s.aimX + Math.cos(a) * d, s.aimZ + Math.sin(a) * d)) out++; }
+  return { x: f * s.aimX, z: f * s.aimZ, r, net, miss: net + (1 - net) * out / 60 };
+}
+
 function serve(s, p, ev) {
   if (p.foot) { // dẫm vạch lúc phát bóng
     s.phase = 'rally'; p.swing = 0; p.charge = 0; Object.assign(s.ball, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick });
     return award(s, 1 - p.team, 'foot', ev, p.id);
   }
-  const b = s.ball, c = p.swing > 0 ? p.pow : 0.5, foe = 1 - p.team, h = heading(p, p.prev);
-  const tz = Math.sign(h.z) * 2.8;
-  if (p.y > 0.4) smashTo(b, foe, 5.6 + 2.2 * c, tz, 11.5 + 5 * c);
-  else launchTo(b, -fwd(foe) * (3.4 + 4.7 * c), tz, 1.5);
+  const b = s.ball, f = fwd(p.team), c = p.swing > 0 ? p.pow : p.charge / CHARGE_MAX, shot = serveShot(s, p, c);
+  const d = shot.r * Math.sqrt(roll(s)), a = roll(s) * Math.PI * 2, tx = f * Math.max(0.8, f * shot.x + Math.cos(a) * d), tz = shot.z + Math.sin(a) * d;
+  launchTo(b, tx, tz, p.y > 0.4 ? Math.hypot(tx - b.x, tz - b.z) / (11.5 + 6.5 * c) / QUICK : 1.75 - 0.6 * c);
+  if (roll(s) < shot.net) { const t = -b.x / b.vx; b.vy = (NET_H - 0.35 - b.y + 0.5 * BALL_G * t * t) / t; } // rúc lưới
   s.phase = 'rally';
   p.swing = 0; p.swingCd = 20; p.charge = 0; p.touchCd = 14;
   Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: MAX_TOUCHES, ghost: p.team, side: p.team });
@@ -317,8 +334,10 @@ function moveBall(s, ev) {
     if (b.y < BALL_R) {
       b.y = BALL_R;
       if (s.phase === 'rally') {
-        if (inCourt(b.x, b.z)) award(s, b.x < 0 ? 1 : 0, 'ground', ev);
-        else award(s, 1 - b.lastTeam, 'out', ev);
+        const side = b.x < 0 ? 0 : 1, bad = s.rally === 0 && b.lastPid === s.servePid ? b.lastPid : null; // chưa ai chạm mà mất điểm là phát hụt
+        if (bad && side === b.lastTeam) award(s, 1 - side, 'net', ev, bad);
+        else if (inCourt(b.x, b.z)) award(s, 1 - side, 'ground', ev);
+        else award(s, 1 - b.lastTeam, 'out', ev, bad);
       }
       b.vy = Math.abs(b.vy) < 1.2 ? 0 : Math.min(4, -b.vy * 0.45); b.vx *= 0.6; b.vz *= 0.6;
     }

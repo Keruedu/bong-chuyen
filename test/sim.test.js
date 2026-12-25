@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMatch, step, fwd, removePlayer, landing, mayTouch, IN, LEN, WID, NET_H, NET_W, BALL_R } from '../shared/sim.js';
+import { createMatch, step, serveShot, fwd, removePlayer, landing, mayTouch, IN, LEN, WID, NET_H, NET_W, BALL_R } from '../shared/sim.js';
 import { packState, unpackState } from '../shared/pack.js';
 import { think } from '../shared/think.js';
 
@@ -24,15 +24,35 @@ test('chạm lần thứ tư là lỗi', () => {
   const ev = run(s, {}, 20); assert.deepEqual(s.score, [0, 1]); assert.equal(ev.find((e) => e.k === 'point').why, 'touches');
 });
 
-test('giao bóng luôn vào sân đối phương, cả hai đội, mọi hướng', () => {
-  for (const team of [0, 1]) for (const hold of [1, 12, 36]) for (const dir of [0, IN.L, IN.R]) for (const jump of [0, 1]) {
-    const s = createMatch(roster(1, 1), 11, team), id = s.servePid;
-    const other = s.players.find((p) => p.id !== id); other.x = other.x > 0 ? 10 : -10; other.z = 6;
-    if (jump) { run(s, { [id]: IN.JUMP | IN.HIT }, 8); run(s, { [id]: IN.HIT }, 10); } else run(s, { [id]: IN.HIT }, hold);
-    step(s, { [id]: dir }); const l = landing(s.ball);
-    assert.equal(s.phase, 'rally'); assert.ok(l.in && (team ? l.x < 0 : l.x > 0), JSON.stringify({ team, hold, dir, jump, l }));
-    if (dir) assert.equal(Math.sign(l.z), (dir === IN.R ? 1 : -1) * (team ? -1 : 1), 'đúng hướng trái/phải của người chơi');
+test('phát bóng: rơi trong vòng đã nhắm, đúng hướng trái/phải/xa/gần của người chơi, cả hai đội', () => {
+  for (const team of [0, 1]) for (const [dir, n] of [[0, 1], [IN.L, 20], [IN.R, 20], [IN.F, 15], [IN.B, 20], [IN.F | IN.R, 20]]) for (const jump of [0, 1]) for (let seed = 1; seed <= 12; seed++) {
+    const s = createMatch(roster(1, 1), 11, team, seed * 7919), id = s.servePid, me = s.players.find((p) => p.id === id), f = fwd(team), x0 = me.x;
+    run(s, { [id]: IN.HIT | dir }, n); assert.ok(Math.abs(me.x - x0) < 0.01, 'đang nhắm thì người đứng yên');
+    if (jump) run(s, { [id]: IN.HIT | IN.JUMP }, 14);
+    if (dir & IN.R) assert.ok(s.aimZ > 1); if (dir & IN.L) assert.ok(s.aimZ < -1); if (dir & IN.F) assert.ok(s.aimX > 6); if (dir & IN.B) assert.ok(s.aimX < 4);
+    const aim = [f * s.aimX, f * s.aimZ]; let ev = step(s, {}); assert.ok(ev.some((e) => e.k === 'serve')); assert.equal(me.y > 0.4, !!jump);
+    const l = landing(s.ball), shot = serveShot(s, me, me.pow); if (Math.sign(l.x) !== f) continue; // cú rúc lưới
+    assert.ok(Math.hypot(l.x - aim[0], l.z - aim[1]) <= shot.r + 0.12, JSON.stringify({ team, dir, jump, seed, l, aim, r: shot.r }));
   }
+});
+
+test('phát bóng: nhẹ vào giữa sân thì chắc, mạnh và sát vạch thì dễ hụt, tỉ lệ thật khớp màu vòng', () => {
+  const rate = (aimX, aimZ, c, jump) => {
+    let miss = 0, said = 0; const why = new Set(), N = 300;
+    for (let i = 1; i <= N; i++) {
+      const s = createMatch(roster(1, 1), 11, i % 2, i * 104729), id = s.servePid, me = s.players.find((p) => p.id === id), foe = s.players.find((p) => p.id !== id);
+      Object.assign(s, { aimX, aimZ }); foe.z = 6.2; me.prev = IN.HIT; me.charge = c * 36; if (jump) Object.assign(me, { y: 1.2, vy: 0.3 }); said = serveShot(s, me).miss;
+      const p = run(s, {}, 200).find((e) => e.k === 'point'); if (p.team !== me.team) { miss++; why.add(p.why); assert.equal(p.bad, id, 'báo đúng người phát hụt'); }
+    }
+    assert.ok(Math.abs(miss / N - said) < 0.09, `${miss / N} so với ${said}`); return [miss / N, why];
+  };
+  assert.ok(rate(5.2, 0, 0.3, 0)[0] < 0.04); const hard = rate(8.5, 3.5, 1, 1);
+  assert.ok(hard[0] > 0.3 && hard[0] < 0.8, String(hard[0])); assert.ok(hard[1].has('net') && hard[1].has('out'));
+});
+
+test('phát bóng: client đoán trước ra đúng y cú phát của server', () => {
+  const a = createMatch(roster(1, 1)); run(a, { [a.servePid]: IN.HIT | IN.R }, 40); const b = unpackState(JSON.parse(JSON.stringify(packState(a))));
+  step(a, {}); step(b, {}); for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz']) assert.ok(Math.abs(a.ball[k] - b.ball[k]) < 0.02, k);
 });
 
 test('không giao thì hết 8 giây tự giao', () => { const s = createMatch(roster(1, 1)); assert.ok(run(s, {}, 482).some((e) => e.k === 'serve')); });

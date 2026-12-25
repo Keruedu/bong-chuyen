@@ -33,6 +33,7 @@ Cần Node.js 24: `npm install`, rồi `npm run local` và mở `http://localhos
 - Đang nhảy: đập. Trái/phải chọn góc, tới để đập sâu, lùi để bỏ nhỏ, V để cắm gần lưới.
 - Nhảy sát lưới lúc đối phương đập là chắn bóng.
 - Đội 2 người: một người chạm 2 lần liền là mất điểm. Chắn bóng không tính, chơi một mình thì được miễn.
+- Phát bóng: giữ nút đánh, dùng phím hướng dời vòng tròn tới chỗ muốn bóng rơi, canh thanh lực rồi thả. Vòng to dần theo lực, bóng rơi ngẫu nhiên trong vòng đó. Vòng xanh là chắc, đỏ là dễ ra ngoài hoặc rúc lưới. Nhấn nhảy lúc đang gồng để nhảy phát, mạnh hơn mà cũng dễ hụt hơn.
 - Phát bóng phải đứng sau vạch cuối sân, dẫm vạch là mất điểm. Nhảy từ sau vạch rồi đáp vào trong sân thì được.
 - Máy yếu thì bấm **Đồ họa: Đẹp** ở góc phải để đổi sang **Nhẹ**.
 - WASD bị bộ gõ tiếng Việt (Unikey) làm loạn thì tắt bộ gõ hoặc dùng phím mũi tên.

@@ -1,12 +1,13 @@
 // Bộ não của người máy: nhìn trạng thái trận, trả về các phím cần bấm. Server và bot test dùng chung.
-import { IN, fwd, landing, inReach, mayTouch } from './sim.js';
+import { IN, CHARGE_MAX, fwd, landing, inReach, mayTouch } from './sim.js';
 
 // err: đoán điểm rơi lệch (m), react: số nhịp phản xạ [ít nhất, thêm ngẫu nhiên], leap: tỉ lệ dám nhảy đập,
 // smart: tỉ lệ đập vào chỗ trống, và biết tính lúc nào phải lao mới kịp
+// serve: phát bóng [sâu ít nhất, sâu nhất, lệch ngang nhiều nhất, lực ít nhất, lực nhiều nhất]
 export const LEVELS = [
-  { err: 2.7, react: [20, 24], leap: 0.35, dive: false },
-  { err: 1.7, react: [10, 16], leap: 1, dive: true },
-  { err: 1.5, react: [9, 14], leap: 1, dive: true, smart: 0.6 },
+  { err: 2.7, react: [20, 24], leap: 0.35, dive: false, serve: [4, 6.5, 1.5, 0.2, 0.5] },
+  { err: 1.7, react: [10, 16], leap: 1, dive: true, serve: [4, 7.8, 3, 0.3, 0.75] },
+  { err: 1.5, react: [9, 14], leap: 1, dive: true, smart: 0.6, serve: [5, 8, 3.2, 0.45, 0.85] },
 ];
 
 // Hướng đập xa đối thủ nhất
@@ -22,8 +23,16 @@ export function think(s, id, mem = {}, level = 1) {
   const p = s.players.find((q) => q.id === id), b = s.ball;
   if (!p) return 0;
   const f = fwd(p.team);
-  if (s.phase === 'serve') { mem.t = (mem.t ?? 0) + 1; mem.hold ??= 10 + Math.random() * 25; const k = mem.t % 100; return s.servePid === id && k > 50 && k < 50 + mem.hold ? IN.HIT : 0; }
-  mem.t = 0; mem.hold = undefined;
+  if (s.phase === 'serve') {
+    if (s.servePid !== id) return 0;
+    const [near, far, wide, lo, hi] = lv.serve, r = Math.random, t = 480 - s.timer; // t: số nhịp đã qua từ lúc được phát
+    mem.go ??= { x: near + r() * (far - near), z: (r() * 2 - 1) * wide, c: lo + r() * (hi - lo) };
+    if (t < 35) return 0; // lấy hơi rồi mới gồng
+    const ease = Math.max(0, t - 90) * 0.012; // ngắm lâu quá thì gần đúng cũng phát (mạng trễ thì khó canh trúng)
+    const dx = mem.go.x - s.aimX, dz = mem.go.z - s.aimZ, eps = 0.12 + ease, dirs = (dx > eps ? IN.F : dx < -eps ? IN.B : 0) | (dz > eps ? IN.R : dz < -eps ? IN.L : 0);
+    return !dirs && p.charge > 1 && Math.abs(p.charge / CHARGE_MAX - mem.go.c) < 0.05 + ease * 0.3 ? 0 : IN.HIT | dirs;
+  }
+  mem.go = undefined;
   if (s.phase !== 'rally') return 0;
   // Như người thật: mỗi cú đánh cần chút thời gian phản xạ và đoán điểm rơi hơi lệch
   if (mem.seen !== b.lastTick) { mem.seen = b.lastTick; mem.err = [0, 0].map(() => (Math.random() - 0.5) * lv.err); mem.react = lv.react[0] + Math.random() * lv.react[1]; mem.leap = Math.random() < lv.leap; }
@@ -37,7 +46,7 @@ export function think(s, id, mem = {}, level = 1) {
   const dist = (q) => Math.hypot(q.x - l.x, q.z - l.z) + (mayTouch(s, q) ? 0 : 99); // vừa chạm xong thì phải nhường đồng đội
   const chaser = mates.reduce((a, q) => (dist(q) < dist(a) ? q : a));
   const home = go(-f * (mates.length === 1 ? 5.2 : mates[0].id === id ? 3.8 : 6.1), mates.length === 1 ? 0 : f * (mates[0].id === id ? -1.6 : 1.6), 0.4);
-  if (!mine || (!l.in && b.lastTeam !== p.team)) return home; // bóng ra ngoài thì để yên
+  if (!mine || b.ghost === p.team || (!l.in && b.lastTeam !== p.team)) return home; // bóng ra ngoài thì để yên
   if (chaser.id !== id) {
     const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz);
     if (!mayTouch(s, p) && d < 1.7) return d < 0.2 ? IN.B : go(p.x + dx / d * 2, p.z + dz / d * 2); // tránh ra kẻo bóng rơi trúng người

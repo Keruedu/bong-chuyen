@@ -1,5 +1,5 @@
 import * as T from '/lib/three.module.js';
-import { LEN, WID, BALL_R, CHARGE_MAX, MAX_TOUCHES, SMASH_V, fwd, landing, inReach, mayTouch } from '/shared/sim.js';
+import { LEN, WID, BALL_R, CHARGE_MAX, MAX_TOUCHES, SMASH_V, fwd, landing, serveShot, inReach, mayTouch } from '/shared/sim.js';
 import { Character, makeBall, TEAM, INK } from './models.js';
 import { buildWorld } from './world.js';
 
@@ -52,6 +52,8 @@ export class Renderer {
     this.under = ground(new T.CircleGeometry(0.3, 24), INK, 0.42); this.spot = ground(new T.RingGeometry(0.42, 0.54, 40), '#ffffff', 0.95);
     this.spotIn = ground(new T.CircleGeometry(0.42, 32), '#ffffff', 0.25); this.closing = ground(new T.RingGeometry(0.93, 1, 48), '#ffffff', 0.8);
     this.mine = ground(new T.RingGeometry(0.42, 0.5, 36), '#ffffff', 0.9);
+    this.aimIn = ground(new T.CircleGeometry(1, 48), '#ffffff', 0.45); this.aimEdge = ground(new T.RingGeometry(0.86, 1, 48), '#ffffff', 1); this.aimDot = ground(new T.CircleGeometry(0.13, 24), '#ffffff', 1); this.aims = [this.aimIn, this.aimEdge, this.aimDot];
+    this.aims.forEach((m, i) => { m.material.depthTest = false; m.renderOrder = 5 + i; }); // nhắm phát bóng: luôn nổi trên lưới và người
     const inst = (geo, n) => { const m = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ transparent: true }), n); m.frustumCulled = false; m.count = 0; m.setColorAt(0, new T.Color()); this.scene.add(m); return m; };
     this.partMesh = inst(new T.SphereGeometry(1, 6, 4), PARTS);
     // vệt sau bóng: dải băng luôn quay mặt về camera
@@ -137,9 +139,9 @@ export class Renderer {
     else if (e.k === 'land') { this.burst(e, 10, '#e6be7c', 2.2, { g: 9, r: 0.055 }); this.squash(e.pid, 0.8); this.mark(e.x, e.z, 0.26, 0.2, 0, 0.12, 5); }
     else if (e.k === 'jump') { this.burst(e, 6, '#e6be7c', 1.6, { g: 9, r: 0.05 }); this.squash(e.pid, 1.18); }
     else if (e.k === 'point') {
-      if (e.why === 'ground' || e.why === 'out') { const h = this.hot ?? 0; this.burst(e, 30 + Math.round(h * 40), '#e6be7c', 5 + h * 2.5, { g: 13, up: 1.6, r: 0.09, life: 1 }); this.ring(e, 1.6 + h * 1.6, '#fff1cf', 0.5, true); this.mark(e.x, e.z, 0.5 + h * 0.25, 0.42 + h * 0.2, 0, 0.18, 9); this.mark(e.x, e.z, 0.28, 0.24, 0, 0.15, 9); this.spark(e, 14 + Math.round(h * 18), 2.2 + h * 2, { up: 3.4 + h * 1.6, g: 5, life: 1.1 }); }
+      if (e.why === 'ground' || e.why === 'out' || e.why === 'net') { const h = this.hot ?? 0; this.burst(e, 30 + Math.round(h * 40), '#e6be7c', 5 + h * 2.5, { g: 13, up: 1.6, r: 0.09, life: 1 }); this.ring(e, 1.6 + h * 1.6, '#fff1cf', 0.5, true); this.mark(e.x, e.z, 0.5 + h * 0.25, 0.42 + h * 0.2, 0, 0.18, 9); this.mark(e.x, e.z, 0.28, 0.24, 0, 0.15, 9); this.spark(e, 14 + Math.round(h * 18), 2.2 + h * 2, { up: 3.4 + h * 1.6, g: 5, life: 1.1 }); }
       this.shake = Math.max(this.shake, 0.12); this.cheer = 1.7;
-      this.banner = { team: e.team, life: 1.7, sub: e.why === 'touches' ? 'Đối phương chạm quá 3 lần' : e.why === 'double' ? `${names[e.bad] ?? 'Đối phương'} chạm 2 lần liền` : e.why === 'foot' ? `${names[e.bad] ?? 'Đối phương'} dẫm vạch khi phát bóng` : e.why === 'out' ? 'Bóng ra ngoài' : '' }; // chỉ giải thích khi mất điểm vì lỗi
+      this.banner = { team: e.team, life: 1.7, sub: e.why === 'touches' ? 'Đối phương chạm quá 3 lần' : e.why === 'double' ? `${names[e.bad] ?? 'Đối phương'} chạm 2 lần liền` : e.why === 'foot' ? `${names[e.bad] ?? 'Đối phương'} dẫm vạch khi phát bóng` : e.why === 'net' ? `${names[e.bad] ?? 'Đối phương'} phát rúc lưới` : e.why === 'out' ? (e.bad ? `${names[e.bad] ?? 'Đối phương'} phát ra ngoài` : 'Bóng ra ngoài') : '' }; // chỉ giải thích khi mất điểm vì lỗi
     } else if (e.k === 'over') { this.cheer = 9; for (let i = 0; i < 160; i++) this.parts.push({ x: (Math.random() - 0.5) * 18, y: 6 + Math.random() * 7, z: (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 1.5, vy: -1, vz: (Math.random() - 0.5) * 1.5, r: 0.09, col: [TEAM[e.team].main, '#ffffff', '#ffd34d', TEAM[e.team].light][i % 4], life: 6, max: 6, g: 0.7 }); }
   }
   say(t, e, col) { this.texts.push({ t, x: e.x, y: e.y + 0.6, z: e.z, col, life: 1 }); }
@@ -171,7 +173,7 @@ export class Renderer {
     this.mp = s && s.phase !== 'over' ? [0, 1].find((q) => s.score[q] >= s.target - 1 && s.score[q] > s.score[1 - q]) : undefined;
     const dark = this.mp === undefined ? 0 : 1; this.drama += (dark - this.drama) * (1 - Math.exp(-dt * 2.6)); if (Math.abs(dark - this.drama) < 0.004) this.drama = dark; this.world.drama(this.drama);
     if (s) this.match(v, dt, t, spots, seen);
-    else { this.auras.count = 0; this.auraOn = [0, 0]; this.heat = 0; } if (!s) for (const m of [this.halo, this.ball, this.under, this.spot, this.spotIn, this.closing, this.mine]) m.visible = false;
+    else { this.auras.count = 0; this.auraOn = [0, 0]; this.heat = 0; } if (!s) for (const m of [this.halo, this.ball, this.under, this.spot, this.spotIn, this.closing, this.mine, ...this.aims]) m.visible = false;
     for (const [id, p] of this.people) if (!seen.has(id)) { p.dispose(); this.people.delete(id); }
     this.camera(v, dt, t); this.fxFrame(v, dt); this.gl.render(this.scene, this.cam); this.hud(v, dt, spots);
   }
@@ -209,13 +211,21 @@ export class Renderer {
     this.ball.glow.visible = !!mine && s.phase === 'rally' && s.ball.ghost !== mine.team && mayTouch(s, mine) && inReach(mine, b);
     this.leave = !!mine && s.phase === 'rally' && !mayTouch(s, mine) && b.x * fwd(mine.team) < 0 && s.ball.vy < 0 && Math.hypot(b.x - mine.x, b.z - mine.z) < 1.8; // bóng rơi về phía mình mà mình vừa chạm xong
     this.flash(this.under, true, b.x, b.z, 0.022, Math.max(0.55, 1.25 - b.y * 0.1));
+    for (const m of this.aims) m.visible = false;
     const l = s.phase === 'rally' ? landing(s.ball) : null; // tính từ bóng thật, không phải bóng đã làm mượt để vẽ, nên vòng đứng yên
     this.land = l;
     if (l) {
       const col = !l.in ? '#d0342c' : l.x < 0 ? TEAM[0].dark : TEAM[1].dark;
       this.flash(this.spot, true, l.x, l.z, 0.032); this.flash(this.spotIn, true, l.x, l.z, 0.026); this.flash(this.closing, true, l.x, l.z, 0.036, 0.54 + Math.min(80, l.t) * 0.015);
       for (const m of [this.spot, this.spotIn, this.closing]) m.material.color.set(col);
-    } else this.spot.visible = this.spotIn.visible = this.closing.visible = false;
+    } else {
+      this.spot.visible = this.spotIn.visible = this.closing.visible = false;
+      if (mine && s.phase === 'serve' && s.servePid === me) { // vòng là vùng bóng có thể rơi: xanh là chắc, đỏ là dễ hụt
+        const a = serveShot(s, mine), risk = Math.min(1, a.miss / 0.4); this.col.set('#0c8f4c').lerp(this.col2.set('#f08a00'), Math.min(1, risk * 2)); if (risk > 0.5) this.col.lerp(this.col2.set('#d0201c'), risk * 2 - 1);
+        this.flash(this.aimIn, true, a.x, a.z, 0.03, a.r); this.flash(this.aimEdge, true, a.x, a.z, 0.03, a.r); this.flash(this.aimDot, true, a.x, a.z, 0.03);
+        this.aimIn.material.color.copy(this.col); this.aimEdge.material.color.copy(this.col);
+      }
+    }
     const vel = Math.hypot(s.ball.vx, s.ball.vy, s.ball.vz); this.hot = s.phase === 'rally' ? Math.max(0, Math.min(1, (vel - SMASH_V + 0.8) / 5)) : 0;
     this.v.set(s.ball.vz, 0, -s.ball.vx); const sp = this.v.length();
     if (sp > 0.2 && !s.freeze) this.spin.premultiply(this.q.setFromAxisAngle(this.v.normalize(), sp * dt * 1.1));
@@ -272,6 +282,7 @@ export class Renderer {
     if (mine) { // sau lưng đội mình
       const f = fwd(mine.team), depth = -mine.x * f, high = Math.max(0, v.ball.y - 3.5);
       to = [-f * Math.max(17.3, depth + 8.4), 6.7 + high * 0.12, mine.z * 0.45]; at = [f * 0.6, 1.1 + high * 0.38, mine.z * 0.25 + v.ball.z * 0.12];
+      if (v.s.phase === 'serve' && v.s.servePid === v.me) { to = [-f * 18.4, 13, mine.z * 0.3]; at = [-f * 0.3, 0, mine.z * 0.15]; } // mình phát: nhìn từ trên cao cho thấy rõ sân bên kia mà nhắm
     } else if (v.s) { to = [v.ball.x * 0.22, 5.9, 15]; at = [v.ball.x * 0.35, 1.7 + Math.max(0, v.ball.y - 3) * 0.25, -0.5]; rate = 3; } // khán giả: nhìn từ cạnh sân
     else { to = [Math.sin(t * 0.07) * 13, 5.4, 15 + Math.cos(t * 0.07) * 2]; at = [0, 2.1, 0]; rate = 1.2; }
     const cut = this.view !== (mine ? 'p' + mine.team : v.s ? 's' : 'l'); this.view = mine ? 'p' + mine.team : v.s ? 's' : 'l';
@@ -329,7 +340,7 @@ export class Renderer {
     } else if (s.phase === 'serve' && s.servePid === me) {
       this.serving = true;
       if (v.players.find((p) => p.id === me)?.foot) this.big(c, 'Dẫm vạch, lùi lại', cx, 150, 26, '#ff9c8f');
-      else if ((this.taught ?? 0) < 2) this.big(c, this.touch ? 'Giữ nút ĐÁNH rồi thả' : 'Giữ phím C rồi thả', cx, 150, 26, '#fff'); // chỉ nhắc 2 lần đầu
+      else if ((this.taught ?? 0) < 2) this.big(c, this.touch ? 'Giữ ĐÁNH, kéo cần để nhắm, thả để phát' : 'Giữ C, bấm mũi tên để nhắm, thả để phát', cx, 150, 26, '#fff'); // chỉ nhắc 2 lần đầu
       if (s.timer < 180) this.big(c, Math.ceil(s.timer / 60), cx, 195, 36, '#ffd34d');
     }
     else if (this.leave && s.phase === 'rally') this.big(c, 'Nhường đồng đội', cx, 150, 26, '#ff9c8f');
