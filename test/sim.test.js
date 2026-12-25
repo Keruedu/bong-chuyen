@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMatch, step, removePlayer, landing, mayTouch, IN, LEN, WID, NET_H, NET_W, BALL_R } from '../shared/sim.js';
+import { createMatch, step, fwd, removePlayer, landing, mayTouch, IN, LEN, WID, NET_H, NET_W, BALL_R } from '../shared/sim.js';
 import { packState, unpackState } from '../shared/pack.js';
 import { think } from '../shared/think.js';
 
@@ -58,6 +58,16 @@ test('chắn bóng trên lưới', () => {
   const s = rally(), p = s.players[0]; Object.assign(p, { x: -0.6, z: 0, y: 1, vy: 0 });
   Object.assign(s.ball, { x: 0.1, z: 0.1, y: 2.8, vx: -14, vy: -2, vz: 0, lastTeam: 1, lastPid: 'b0', touches: 2, side: 1 });
   const ev = run(s, {}, 6); assert.ok(ev.some((e) => e.k === 'block')); assert.ok(s.ball.vx > 0);
+});
+
+test('chắn xong bóng cắm xuống gần lưới bên kia; nhảy chưa tới thì hụt', () => {
+  for (const team of [0, 1]) for (const v of [11, 14, 18]) for (const [gap, y] of [[0.5, 1], [0.8, 0.8], [0.95, 1.1], [0.5, 0.2]]) {
+    const s = rally(), f = fwd(team), p = s.players[team]; Object.assign(p, { x: -f * gap, z: 0, y, vy: 0.5 }); Object.assign(s.players[1 - team], { x: f * 7, z: 3.5 });
+    Object.assign(s.ball, { x: f * 0.9, z: 0.1, y: 2.75, vx: -f * v, vy: -1, vz: 0, lastTeam: 1 - team, lastPid: s.players[1 - team].id, touches: 2, side: 1 - team, ghost: -1 });
+    const ev = run(s, {}, 70), k = ev.find((e) => e.k === 'block'), pt = ev.find((e) => e.k === 'point'), tag = `đội ${team}, ${v} m/s, cách lưới ${gap}, cao ${y}`;
+    if (y < 0.5) { assert.equal(k, undefined, tag); continue; }
+    assert.ok(k, tag); assert.equal(pt?.team, team, tag); assert.ok(pt.x * f > 1.2 && pt.x * f < 3.2, tag + ' rơi ở ' + pt.x); assert.ok(pt.tick - k.tick < 40, tag);
+  }
 });
 
 test('phải hơn 2 điểm mới thắng', () => {

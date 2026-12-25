@@ -113,6 +113,8 @@ function movePlayer(s, p, bits, ev) {
   } else {
     const v = SPEED * (p.charge > 8 ? 0.8 : 1), k = grounded ? 0.32 : 0.12;
     p.vx += (h.x * v - p.vx) * k; p.vz += (h.z * v - p.vz) * k;
+    const b = s.ball, f = fwd(p.team), gap = -p.x * f; // nhảy chắn thì tự áp sát lưới
+    if (!grounded && gap < 1.7 && gap > 0.5 && !p.charge && !(bits & IN.B) && s.phase === 'rally' && b.lastTeam === 1 - p.team && b.x * f > 0) p.vx = f * Math.max(p.vx * f, Math.min(3, (gap - 0.5) * 10));
     if (h.any) { p.fx = h.x; p.fz = h.z; }
     if (p.jb > 0 && grounded) {
       p.vy = JUMP; p.jb = 0;
@@ -156,6 +158,14 @@ function smashTo(b, foe, depth, z, speed) {
   const time = (tx) => Math.hypot(tx - b.x, z - b.z, b.y) / speed;
   for (let d = depth; d <= 7.6; d += 0.4) { const tx = -fwd(foe) * d; if (aim(b, tx, z, time(tx))) return; }
   const tx = -fwd(foe) * 6.8; launchTo(b, tx, z, time(tx));
+}
+
+// Chắn: đứng sát thì tay vươn qua lưới, bóng dội cắm xuống ngay sau lưới. Đứng xa thì chỉ hất nhẹ được bóng về
+function blockTo(b, p, z) {
+  const f = fwd(p.team), v = Math.hypot(b.vx, b.vy, b.vz);
+  if (Math.abs(p.x) > 1) return launchTo(b, f * 2.6, z, 0.8);
+  b.x = f * Math.max(b.x * f, 0.36); // chạm tay ngay trên mép lưới, phía bên kia
+  aim(b, f * (1.4 + v * 0.07), z, clamp(0.6 - v * 0.014, 0.32, 0.46));
 }
 
 function serve(s, p, ev) {
@@ -213,9 +223,9 @@ function contact(s, p, ev) {
   if (p.touchCd > 0) return;
 
   // Chắn: đang nhảy sát lưới, bóng từ đối phương bay qua
-  if (air && p.x * f > -1.5 && b.lastTeam === 1 - p.team && b.vx * f < 0 && b.y > NET_H - 0.15 && dy < 2.75 && Math.abs(dx) < 0.95 && Math.abs(dz) < 0.95) {
+  if (air && p.x * f > -1.5 && b.lastTeam === 1 - p.team && b.vx * f < 0 && b.y > NET_H - 0.15 && dy < 2.1 && dx * f > -0.4 && dx * f < 0.85 && Math.abs(dz) < 0.85) {
     Object.assign(b, { lastTeam: p.team, lastPid: p.id, lastTick: s.tick, touches: 0 }); s.rally++; // chắn không tính lượt chạm
-    b.vx = f * Math.max(4.5, Math.abs(b.vx) * 0.55); b.vy = Math.max(b.vy * 0.2, -0.5); b.vz = b.vz * 0.4 + dz * 1.5;
+    blockTo(b, p, clamp(b.z + b.vz * 0.12 + dz * 0.8, -3.6, 3.6));
     p.touchCd = 14; s.freeze = 3;
     ev.push({ k: 'block', tick: s.tick, pid: p.id, x: b.x, y: b.y, z: b.z });
     return;

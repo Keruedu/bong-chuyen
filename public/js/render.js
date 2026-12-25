@@ -185,6 +185,7 @@ export class Renderer {
       const dx = b.x - p.x, dz = b.z - p.z, serving = s.phase === 'serve' && p.id === s.servePid;
       let turn = Math.atan2(dx, dz) - (ch.st.yaw ?? face); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       ch.pose({ yaw: face, speed, vy: p.y > 0.02 ? p.vy : 0, air: p.y > 0.05 && !p.dive, ready: s.phase === 'rally' || s.phase === 'serve', serve: serving, charge: p.charge / CHARGE_MAX, swing: p.swing > 0 || p.swingCd > 11, set: p.arm > 0,
+        block: p.y > 0.1 && !p.dive && !busy && s.phase === 'rally' && Math.abs(p.x) < 1.8 && (b.lastTeam !== p.team || s.tick - b.lastTick < 14),
         dive: p.dive > 0 || p.recover > 9, kneel: p.recover > 0, cheer: win && speed < 1, sad: done && !win, t, eye: done ? null : [Math.max(-0.8, Math.min(0.8, turn)), Math.max(-0.6, Math.min(0.35, -Math.atan2(b.y - p.y - 1.4, Math.hypot(dx, dz) + 0.6)))] }, dt);
       if (ch.stepped && p.y < 0.05) { const f = ch.st.yaw; this.mark(p.x + Math.cos(f) * 0.13 * ch.stepped, p.z - Math.sin(f) * 0.13 * ch.stepped, 0.085, 0.16, f, 0.15, 7); if (speed > 4.5) this.burst({ x: p.x, y: 0.05, z: p.z }, 2, '#e6be7c', 1.3, { g: 9, r: 0.045, life: 0.4 }); }
       if (p.dive > 0 && p.y < 0.12 && Math.hypot(p.x - (ch.slideX ?? 99), p.z - (ch.slideZ ?? 99)) > 0.08) { ch.slideX = p.x; ch.slideZ = p.z; this.mark(p.x, p.z, 0.2, 0.42, Math.atan2(p.fx, p.fz), 0.05, 6); }

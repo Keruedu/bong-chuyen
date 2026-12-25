@@ -210,7 +210,7 @@ function show() {
   if (mine?.team >= 0) $('specs').append(el('button', { className: 'small', textContent: 'Xuống xem', onclick: () => send({ t: 'seat', team: -1 }) }));
   const pick = (id, t, now, opts) => $(id).replaceChildren(...opts.map(([v, textContent]) => { const b = el('button', { textContent, disabled: !host, onclick: () => send({ t, v }) }); b.setAttribute('aria-pressed', now === v); return b; }));
   pick('sizes', 'size', room.size, [[1, '1 đấu 1'], [2, '2 đấu 2']]);
-  pick('targets', 'target', room.target, [[7, 7], [11, 11], [15, 15]]);
+  pick('targets', 'target', room.target, [[7, 7], [11, 11], [15, 15], [21, 21]]);
   pick('levels', 'level', room.level, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']]);
   $('levelBox').hidden = !room.members.some((m) => m.bot);
   const ps = room.members.filter((m) => m.team >= 0), both = [0, 1].every((t) => ps.some((m) => m.team === t)), wait = ps.filter((m) => !m.ready);

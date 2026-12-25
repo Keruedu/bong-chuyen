@@ -45,7 +45,7 @@ export function lanIPs() {
   return out.sort((x, y) => x.rank - y.rank).map((x) => x.ip);
 }
 
-export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 20000, countdown = 3000, overTime = 9000, targets = [7, 11, 15] } = {}) {
+export function startServer({ port = 3000, host = '0.0.0.0', offlineGrace = 20000, countdown = 3000, overTime = 9000, targets = [7, 11, 15, 21] } = {}) {
   const rooms = new Map();
 
   const server = http.createServer((req, res) => {

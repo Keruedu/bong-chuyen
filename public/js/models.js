@@ -162,6 +162,7 @@ export class Character {
     const both = (x, z, e) => { arm[0] = [x, z, e]; arm[1] = [x, z, e]; }, legs = (r, l) => { leg[0] = r; leg[1] = l; };
     if (a.kneel) { legs([-1.25, 2], [0.25, 1.5]); both(-0.5, 0.35, -0.7); lean = 0.5; }
     if (a.air) { const up = lim(vy / 5, -1, 1); both(-1.9 - up * 0.7, 0.4 - up * 0.1, -0.45); legs([0.4 - up * 0.1, 0.75 + up * 0.35], [-0.2, 0.55 + up * 0.2]); lean = 0.02 - up * 0.12; }
+    if (a.block) { both(-2.5, 0.06, -0.05); legs([0.3, 0.3], [0.12, 0.4]); lean = 0.36; head = -0.1; fast = 34; } // rướn người, vươn hai tay qua lưới
     if (a.serve) { arm[1] = [-2.5, -0.28, -0.2]; lean = -0.06; head = -0.25; legs([0.18, 0.12], [-0.28, 0.3]); }
     if (c > 0 && (a.air || a.serve)) { // giương cung
       arm[0] = [-3.05 - c * 0.35, 0.5, -1.25 - c * 0.45]; if (!a.serve) { arm[1] = [-2.65, 0.05, -0.15]; legs([0.75, 1.5], [0.35, 1.15]); } lean = -0.2 - c * 0.2; twist = -0.35 - c * 0.25; head = -0.15; mood = 'mad'; fast = 22;
@@ -187,9 +188,10 @@ export class Character {
     const eye = a.dive || a.sad ? [0, 0] : a.eye ?? [0, 0];
     const to = [...arm[0], ...arm[1], ...leg[0], ...leg[1], lean, twist, pitch, roll, head + eye[1] - lean * 0.6, lift - drop, lim(eye[0] - twist, -0.9, 0.9)];
     const k = 1 - Math.exp(-dt * fast), j = s.j ??= to.slice(); for (let i = 0; i < to.length; i++) j[i] += (to[i] - j[i]) * k;
+    s.reach = (s.reach ?? 0) + ((a.block ? 1 : 0) - (s.reach ?? 0)) * (1 - Math.exp(-dt * 24));
     const B = this.bones;
     for (const i of [0, 1]) { const o = i * 3, q = 6 + i * 2; B[ARM[i]].rotation.set(j[o], 0, (i ? 1 : -1) * j[o + 1]); B[FORE[i]].rotation.x = j[o + 2]; B[LEG[i]].rotation.set(j[q], 0, (i ? 1 : -1) * 0.07); B[SHIN[i]].rotation.x = j[q + 1]; }
-    for (const i of [0, 1]) B[ARM[i]].scale.y = 1.05 + 0.38 * lim((-j[i * 3] - 1.6) / 1.1, 0, 1); // giơ cao thì tay dài ra kiểu hoạt hình
+    for (const i of [0, 1]) B[ARM[i]].scale.y = 1.05 + 0.38 * lim((-j[i * 3] - 1.6) / 1.1, 0, 1) + 0.4 * s.reach; // giơ cao thì tay dài ra kiểu hoạt hình
     B[CHEST].rotation.set(j[10], j[11], 0); B[HIP].rotation.set(j[12], 0, j[13]); B[HEAD].rotation.set(j[14], j[16], 0); B[HIP].position.y = 0.46 + j[15];
     // tóc đung đưa như lò xo
     const h = Math.min(dt, 0.04), goX = run * 0.45 + lim(-vy * 0.13, -0.5, 1) - j[10] * 0.6; let dy = 0;
