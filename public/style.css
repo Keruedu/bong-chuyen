@@ -61,7 +61,7 @@ input { background: #fff; border: 3px solid var(--ink); border-radius: 11px; pad
 kbd { font: inherit; font-weight: 800; background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 6px; padding: 0 7px; margin-right: 3px; }
 
 #corner { position: fixed; right: 10px; top: 10px; display: flex; gap: 6px; align-items: center; } #menu { display: none; }
-#info { position: fixed; left: 10px; top: 12px; font-size: 13px; background: #fffaf0cc; border-radius: 7px; padding: 3px 8px; } #info:empty { display: none; }
+#info { position: fixed; left: 10px; top: 12px; font-size: 13px; background: #fffaf0cc; border-radius: 7px; padding: 3px 8px; } #info:empty, .live:not(:has(#corner.open)) #info { display: none; } /* đang đánh thì cất đi, bấm Menu mới hiện */
 #emojis { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 5px; } #emojis button { font-size: 20px; padding: 3px 8px; border-width: 2px; background: #fffaf0e0; }
 #result { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; min-width: 440px; padding: 22px; }
 #result h2 { font-size: 34px; font-weight: 900; } #resScore { font-size: 24px; font-weight: 800; }

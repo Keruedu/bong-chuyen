@@ -206,7 +206,8 @@ export function buildWorld(scene, gl) {
   // đèn rọi lúc điểm quyết định: 4 luồng sáng giả, cộng màu vào hình chứ không phải đèn thật
   const beams = [[-7, -10, -3.6, -0.8], [7, -10, 3.6, -0.8], [-7, 10, -3.6, 0.8], [7, 10, 3.6, 0.8]].map(([x, z, tx, tz]) => {
     const a = new T.Vector3(x, 12, z), d = new T.Vector3(tx, 0, tz).sub(a), n = d.length(), g = part(new T.CylinderGeometry(0.25, 3.4, n, 24, 6, true), '#ffffff'), p = g.attributes.position, c = g.attributes.color;
-    for (let i = 0; i < p.count; i++) { const k = (p.getY(i) / n + 0.5) ** 1.5; c.setXYZ(i, k, k * 0.92, k * 0.7); }
+    for (let i = 0; i < p.count; i++) { const k = Math.max(0, p.getY(i) / n + 0.5) ** 1.5; // số âm bé xíu mà lũy thừa lẻ thì ra NaN, máy Mac vẽ thành mảng trắng
+      c.setXYZ(i, k, k * 0.92, k * 0.7); }
     return g.applyMatrix4(new T.Matrix4().compose(a.addScaledVector(d, 0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, -1, 0), d.normalize()), new T.Vector3(1, 1, 1)));
   });
   const beam = new T.Mesh(merge(beams), new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, uniforms: { k: { value: 0 } },

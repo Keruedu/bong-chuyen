@@ -12,7 +12,7 @@ const TAIL_FRAG = `uniform float t; varying vec4 vU; varying vec3 vC;
 void main() {
   float k = vU.x, s = vU.y, d = vU.z, p = vU.w, away = 1. - k;
   float wave = (sin(d * 5. - t * 21.) * .13 + sin(d * 11. - t * 34.) * .07) * away;
-  float w = .5 * pow(k, .75) * (.45 + .55 * p) + .001, e = abs(s + wave) / w;
+  float w = .5 * pow(max(k, 0.), .75) * (.45 + .55 * p) + .001, e = abs(s + wave) / w;
   float body = smoothstep(1., .72, e), core = smoothstep(.42, .22, e) * smoothstep(.35, .95, k);
   float a = body * smoothstep(0., .45, k) * (.68 + .28 * p);
   vec3 c = mix(vC * vec3(.95, .55, .5), vC, smoothstep(1., .45, e)); c = mix(c, vec3(1., .97, .86), core * .8);
@@ -127,11 +127,11 @@ export class Renderer {
       this.shake = Math.max(this.shake, 0.1 + p * 0.2); this.spark(e, 16 + Math.round(p * 20), 6 + p * 5, { life: 0.8, r: 1.2 });
       this.ring(e, 0.9 + p * 0.7, '#ffffff', 0.3); if (p > 0.45) this.ring(e, 0.6 + p * 0.5, '#ffc83d', 0.36);
       Object.assign(this.star, { life: 0.09 + p * 0.04, size: 0.7 + p * 0.6 }); this.star.position.set(e.x, e.y, e.z); this.star.turn = Math.random() * 6;
-      if (p > 0.45) { this.lines = 1; this.punch = p; this.say(`${Math.round(e.v * 3.6)} km/h`, e, p > 0.8 ? '#ff7a5c' : '#ffd34d'); }
+      if (p > 0.45) { this.lines = 1; this.punch = p; } if (p > 0.8) this.say(`${Math.round(e.v * 3.6)} km/h`, e, '#ff7a5c'); // chỉ cú đập thật mạnh mới hiện tốc độ
     }
-    else if (e.k === 'block') { this.ring(e, 1.5, '#ffffff', 0.35); this.burst(e, 16, '#ffffff', 5); this.shake = Math.max(this.shake, 0.14); this.say('CHẮN!', e, '#fff'); }
-    else if (e.k === 'dig') { this.burst(e, 9, '#ffffff', 3.5); this.say('CỨU BÓNG!', e, '#fff'); }
-    else if (e.to) { this.burst(e, 9, '#8fe3c0', 3, { r: 0.06 }); this.ring(e, 0.8, '#b8f5d8', 0.35); this.say('CHUYỀN!', e, '#b8f5d8'); }
+    else if (e.k === 'block') { this.ring(e, 1.5, '#ffffff', 0.35); this.burst(e, 16, '#ffffff', 5); this.shake = Math.max(this.shake, 0.14); }
+    else if (e.k === 'dig') { this.burst(e, 9, '#ffffff', 3.5); }
+    else if (e.to) { this.burst(e, 9, '#8fe3c0', 3, { r: 0.06 }); this.ring(e, 0.8, '#b8f5d8', 0.35); }
     else if (e.k === 'bump' || e.k === 'pass' || e.k === 'serve') { this.spark(e, 9, 2.6); this.ring(e, 0.65, '#' + this.dye.getHexString(), 0.3); }
     else if (e.k === 'dive') { this.burst(e, 22, '#e6be7c', 3.6, { g: 11 }); }
     else if (e.k === 'land') { this.burst(e, 10, '#e6be7c', 2.2, { g: 9, r: 0.055 }); this.squash(e.pid, 0.8); this.mark(e.x, e.z, 0.26, 0.2, 0, 0.12, 5); }
@@ -139,7 +139,7 @@ export class Renderer {
     else if (e.k === 'point') {
       if (e.why === 'ground' || e.why === 'out') { const h = this.hot ?? 0; this.burst(e, 30 + Math.round(h * 40), '#e6be7c', 5 + h * 2.5, { g: 13, up: 1.6, r: 0.09, life: 1 }); this.ring(e, 1.6 + h * 1.6, '#fff1cf', 0.5, true); this.mark(e.x, e.z, 0.5 + h * 0.25, 0.42 + h * 0.2, 0, 0.18, 9); this.mark(e.x, e.z, 0.28, 0.24, 0, 0.15, 9); this.spark(e, 14 + Math.round(h * 18), 2.2 + h * 2, { up: 3.4 + h * 1.6, g: 5, life: 1.1 }); }
       this.shake = Math.max(this.shake, 0.12); this.cheer = 1.7;
-      this.banner = { team: e.team, life: 1.7, streak: e.streak, sub: e.why === 'touches' ? 'Đối phương chạm quá 3 lần' : e.why === 'double' ? `${names[e.bad] ?? 'Đối phương'} chạm 2 lần liền` : e.why === 'foot' ? `${names[e.bad] ?? 'Đối phương'} dẫm vạch khi phát bóng` : e.why === 'out' ? 'Bóng ra ngoài' : e.pid && names[e.pid] ? `${names[e.pid]} ghi điểm` : '' };
+      this.banner = { team: e.team, life: 1.7, sub: e.why === 'touches' ? 'Đối phương chạm quá 3 lần' : e.why === 'double' ? `${names[e.bad] ?? 'Đối phương'} chạm 2 lần liền` : e.why === 'foot' ? `${names[e.bad] ?? 'Đối phương'} dẫm vạch khi phát bóng` : e.why === 'out' ? 'Bóng ra ngoài' : '' }; // chỉ giải thích khi mất điểm vì lỗi
     } else if (e.k === 'over') { this.cheer = 9; for (let i = 0; i < 160; i++) this.parts.push({ x: (Math.random() - 0.5) * 18, y: 6 + Math.random() * 7, z: (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 1.5, vy: -1, vz: (Math.random() - 0.5) * 1.5, r: 0.09, col: [TEAM[e.team].main, '#ffffff', '#ffd34d', TEAM[e.team].light][i % 4], life: 6, max: 6, g: 0.7 }); }
   }
   say(t, e, col) { this.texts.push({ t, x: e.x, y: e.y + 0.6, z: e.z, col, life: 1 }); }
@@ -295,9 +295,9 @@ export class Renderer {
     const used = []; // tên khán giả chồng lên nhau thì chỉ hiện một
     for (const [id, p] of Object.entries(spots)) {
       const q = this.at(p); p.sx = q.x; p.sy = q.y; if (!q.ok) continue;
-      if (p.crowd) { c.font = '700 13px "Segoe UI",Roboto,sans-serif'; const h = c.measureText(p.name).width / 2 + 8; if (used.some((u) => Math.abs(u.x - q.x) < u.h + h && Math.abs(u.y - q.y) < 17)) continue; used.push({ x: q.x, y: q.y, h }); this.tag(c, p.name, q.x, q.y, '#ffffffb8', INK, 13); }
+      if (p.crowd) { if (s) continue; c.font = '700 13px "Segoe UI",Roboto,sans-serif'; const h = c.measureText(p.name).width / 2 + 8; if (used.some((u) => Math.abs(u.x - q.x) < u.h + h && Math.abs(u.y - q.y) < 17)) continue; used.push({ x: q.x, y: q.y, h }); this.tag(c, p.name, q.x, q.y, '#ffffffb8', INK, 13); }
       else {
-        this.tag(c, p.name, q.x, q.y, id === me ? TEAM[p.team].main : '#ffffffe0', id === me ? '#fff' : INK, 18);
+        if (id !== me) this.tag(c, p.name, q.x, q.y, '#ffffffc8', INK, 15); // mình thì đã có vòng tròn dưới chân
         if (p.charge > 0.12) { c.fillStyle = INK; c.beginPath(); c.roundRect(q.x - 42, q.y + 12, 84, 14, 7); c.fill(); c.fillStyle = p.charge >= 1 ? '#ff4b3a' : '#ffd34d'; c.beginPath(); c.roundRect(q.x - 39, q.y + 15, 78 * p.charge, 8, 4); c.fill(); }
       }
     }
@@ -306,7 +306,7 @@ export class Renderer {
     for (const e of this.texts) { e.life -= dt * 1.1; e.y += dt; const q = this.at(e); c.globalAlpha = Math.max(0, Math.min(1, e.life * 2)); this.big(c, e.t, q.x, q.y, 32, e.col); }
     this.texts = this.texts.filter((e) => e.life > 0); c.globalAlpha = 1;
     if (!s) return;
-    if (this.land && !this.land.in) { const q = this.at({ x: this.land.x, y: 0, z: this.land.z }); this.big(c, 'NGOÀI', q.x, q.y + 34, 20, '#ff9c8f'); }
+    if (this.land && !this.land.in) { const q = this.at({ x: this.land.x, y: 0, z: this.land.z }); c.lineCap = 'round'; for (const [w, col] of [[11, INK], [6, '#ff6b5a']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(q.x - 11, q.y - 8); c.lineTo(q.x + 11, q.y + 8); c.moveTo(q.x + 11, q.y - 8); c.lineTo(q.x - 11, q.y + 8); c.stroke(); } c.lineCap = 'butt'; } // dấu X: bóng sẽ ra ngoài
     const q = this.at(v.ball); // bóng khuất khỏi màn hình thì có mũi tên chỉ
     if (q.y < 0) { const x = Math.max(30, Math.min(this.hw - 30, q.x)); c.beginPath(); c.moveTo(x, 104); c.lineTo(x - 16, 130); c.lineTo(x + 16, 130); c.closePath(); c.fillStyle = '#ffd34d'; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke(); }
     for (const t of [0, 1]) {
@@ -318,21 +318,21 @@ export class Renderer {
     c.fillStyle = this.drama > 0.5 ? '#ffffff' : INK; c.textAlign = 'center'; c.font = '700 17px "Segoe UI",Roboto,sans-serif'; c.fillText(`tới ${s.target}`, cx, 58);
     if (this.banner) {
       const b = this.banner; b.life -= dt; const k = Math.min(1, (1.7 - b.life) * 7); c.globalAlpha = Math.max(0, Math.min(1, b.life * 3));
-      this.big(c, `${TEAM[b.team].name.toUpperCase()} +1`, cx, 205, 58 * (1.5 - 0.5 * k), TEAM[b.team].light); if (b.sub) this.big(c, b.sub, cx, 246, 24, '#fff'); if (b.streak >= 3) this.big(c, `Đang vào phom: ${b.streak} điểm liền!`, cx, 284, 26, '#ffd34d');
+      this.big(c, `${TEAM[b.team].name.toUpperCase()} +1`, cx, 160, 44 * (1.5 - 0.5 * k), TEAM[b.team].light); if (b.sub) this.big(c, b.sub, cx, 194, 20, '#fff');
       c.globalAlpha = 1; if (b.life <= 0) this.banner = null;
     }
     if (hold) {
       if (hold.r === 'start') this.big(c, hold.left || 1, cx, this.hh * 0.42, 130, '#ffd34d');
       else { this.big(c, `${hold.name} bị rớt mạng`, cx, 215, 40, '#fff'); this.big(c, `Chờ vào lại: ${hold.left}s`, cx, 260, 26, '#ffd34d'); }
-    } else if (s.phase === 'serve') {
-      if (s.servePid === me && v.players.find((p) => p.id === me)?.foot) this.big(c, 'Đang dẫm vạch, lùi ra sau rồi hãy phát', cx, 165, 30, '#ff9c8f');
-      else if (s.servePid === me) this.big(c, this.touch ? 'Giữ nút ĐÁNH rồi thả để giao bóng' : 'Giữ phím C rồi thả để giao bóng', cx, 165, 30, '#fff'); else this.big(c, `${names[s.servePid] ?? ''} giao bóng`, cx, 165, 26, '#fff');
-      if (s.timer < 180) this.big(c, Math.ceil(s.timer / 60), cx, 215, 40, '#ffd34d');
+    } else if (s.phase === 'serve' && s.servePid === me) {
+      this.serving = true;
+      if (v.players.find((p) => p.id === me)?.foot) this.big(c, 'Dẫm vạch, lùi lại', cx, 150, 26, '#ff9c8f');
+      else if ((this.taught ?? 0) < 2) this.big(c, this.touch ? 'Giữ nút ĐÁNH rồi thả' : 'Giữ phím C rồi thả', cx, 150, 26, '#fff'); // chỉ nhắc 2 lần đầu
+      if (s.timer < 180) this.big(c, Math.ceil(s.timer / 60), cx, 195, 36, '#ffd34d');
     }
-    else if (this.leave && s.phase === 'rally') this.big(c, 'Tránh ra, nhường đồng đội!', cx, 205, 30, '#ff9c8f');
+    else if (this.leave && s.phase === 'rally') this.big(c, 'Nhường đồng đội', cx, 150, 26, '#ff9c8f');
+    if (this.serving && s.phase === 'rally') { this.serving = false; this.taught = (this.taught ?? 0) + 1; }
     this.pop = Math.max(0, this.pop - dt * 5);
-    if (s.phase === 'rally' && s.rally >= 4) this.big(c, `${s.rally} chạm`, cx, 158, (24 + this.heat * 16) * (1 + this.pop * 0.25), '#' + heatColor(this.col, this.heat).getHexString());
-    const mp = this.mp;
-    if (mp !== undefined) this.big(c, 'Điểm quyết định', cx, 118, 20, TEAM[mp].light);
+    if (s.phase === 'rally' && s.rally >= 6 && !this.leave) this.big(c, s.rally, cx, 128, (22 + this.heat * 10) * (1 + this.pop * 0.25), '#' + heatColor(this.col, this.heat).getHexString());
   }
 }
